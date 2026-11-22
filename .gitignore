@@ -1,0 +1,28 @@
+# Dataset CIFAR-10 baixado automaticamente em tempo de execução (~170 MB)
+# Não versionar no GitHub; o script baixa novamente se a pasta não existir.
+data/
+
+# Nota: o arquivo splits/cifar10_split.json (~280 KB) NÃO é ignorado de propósito,
+# para garantir que todos os integrantes do grupo usem exatamente a mesma divisão
+# estratificada fixa de treinamento (45.000) e validação (5.000).
+
+# Cache e bytecode Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Checkpoints e pesos treinados
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# Ferramentas auxiliares
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/

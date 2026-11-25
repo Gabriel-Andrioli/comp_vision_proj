@@ -11,8 +11,10 @@ schedulers de taxa de aprendizado.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.optim import Optimizer
@@ -311,4 +313,31 @@ def descrever_modelo(modelo: nn.Module, nome: str = "") -> str:
         f"Total: {contagem['total']:,} | "
         f"Treináveis: {contagem['treinaveis']:,} | "
         f"Congelados: {contagem['congelados']:,}"
+    )
+
+
+def definir_seed(seed: int) -> None:
+    """Fixa as sementes de Python, NumPy e PyTorch para reprodutibilidade."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def selecionar_dispositivo(dispositivo: str = "auto") -> torch.device:
+    """Seleciona ``cuda`` (quando disponível) ou ``cpu`` conforme preferência."""
+    chave = dispositivo.strip().lower()
+    if chave == "auto":
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if chave == "cpu":
+        return torch.device("cpu")
+    if chave == "cuda" or chave.startswith("cuda:"):
+        if not torch.cuda.is_available():
+            raise ValueError(
+                f"Dispositivo '{dispositivo}' solicitado, mas CUDA não está disponível."
+            )
+        return torch.device(chave)
+    raise ValueError(
+        f"Dispositivo '{dispositivo}' inválido. Opções: 'auto', 'cpu', 'cuda' ou 'cuda:<id>'."
     )

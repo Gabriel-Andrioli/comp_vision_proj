@@ -16,7 +16,8 @@ __pycache__/
 venv/
 env/
 
-# Checkpoints e pesos treinados
+# Checkpoints e pesos treinados (pesos *.pt em experimentos/ ficam fora do Git,
+# enquanto métricas JSON e gráficos PDF/PNG permanecem versionáveis para o relatório)
 checkpoints/
 *.pt
 *.pth

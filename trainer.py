@@ -1,14 +1,4 @@
-"""Treinamento, persistência/download de checkpoints, avaliação e geração de gráficos.
-
-Módulo responsável pelo ciclo completo de cada experimento:
-    - Download opcional de pesos pré-treinados via URL (``baixar_checkpoint``);
-    - Salvamento e carregamento seguro de checkpoints (``weights_only=True``);
-    - Treinamento com registro de histórico por época e seleção do melhor modelo
-      na validação;
-    - Avaliação com acurácia, perda, tempo de inferência, matriz de confusão e
-      métricas por classe;
-    - Exportação de gráficos vetoriais (PDF) e PNG para uso direto no relatório.
-"""
+"""Treinamento, checkpoints, avaliação e gráficos."""
 
 from __future__ import annotations
 
@@ -27,6 +17,7 @@ import seaborn as sns
 import torch
 import torch.nn as nn
 from sklearn.metrics import classification_report, confusion_matrix
+from torch.optim import Optimizer
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader
 
@@ -39,7 +30,7 @@ from utils import (
 
 
 def _normalizar_para_json(valor: Any) -> Any:
-    """Converte tuplas e tipos básicos em estruturas compatíveis com JSON/weights_only."""
+    """Converte estruturas aninhadas em formatos compatíveis com JSON."""
     if isinstance(valor, dict):
         return {str(k): _normalizar_para_json(v) for k, v in valor.items()}
     if isinstance(valor, (list, tuple)):
@@ -48,7 +39,7 @@ def _normalizar_para_json(valor: Any) -> Any:
 
 
 def baixar_checkpoint(url: str, destino: Path) -> Path:
-    """Baixa um arquivo de checkpoint de ``url`` para ``destino`` de forma atômica."""
+    """Baixa um checkpoint de forma atômica."""
     destino.parent.mkdir(parents=True, exist_ok=True)
     temp_path = destino.with_suffix(destino.suffix + ".tmp")
     try:
@@ -68,9 +59,13 @@ def salvar_checkpoint(
     config_treino: ConfigTreinamento,
     metadados: dict[str, Any],
 ) -> Path:
-    """Salva o estado do modelo e metadados seguros para ``weights_only=True``."""
+    """Salva pesos e metadados compatíveis com weights_only=True."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    state_dict_cpu = {k: v.detach().cpu() for k, v in modelo.state_dict().items()}
+
+    state_dict_cpu: dict[str, torch.Tensor] = {}
+    for nome, tensor in modelo.state_dict().items():
+        state_dict_cpu[nome] = tensor.detach().cpu()
+
     pacote = {
         "model_state_dict": state_dict_cpu,
         "model_type": str(tipo_modelo),
@@ -92,7 +87,7 @@ def carregar_checkpoint(
     modelo: nn.Module,
     dispositivo: torch.device,
 ) -> dict[str, Any]:
-    """Carrega pesos e metadados de ``caminho`` para ``modelo`` com ``weights_only=True``."""
+    """Carrega checkpoint salvo para o modelo."""
     checkpoint = torch.load(caminho, map_location=dispositivo, weights_only=True)
     modelo.load_state_dict(checkpoint["model_state_dict"])
     return checkpoint
@@ -105,7 +100,7 @@ def avaliar_modelo(
     dispositivo: torch.device,
     max_batches: int | None = None,
 ) -> dict[str, Any]:
-    """Avalia o modelo retornando perda, acurácia, tempo de inferência e matriz de confusão."""
+    """Avalia o modelo e retorna métricas e matriz de confusão."""
     modelo.eval()
     perda_total = 0.0
     acertos = 0
@@ -121,17 +116,20 @@ def avaliar_modelo(
         for idx, (imagens, rotulos) in enumerate(dataloader):
             if max_batches is not None and idx >= max_batches:
                 break
+
             imagens = imagens.to(dispositivo, non_blocking=True)
             rotulos = rotulos.to(dispositivo, non_blocking=True)
 
             logits = modelo(imagens)
             perda = criterio(logits, rotulos)
 
-            bs = rotulos.size(0)
-            perda_total += float(perda.item()) * bs
+            batch_size = rotulos.size(0)
             preds = logits.argmax(dim=1)
-            acertos += int((preds == rotulos).sum().item())
-            total_amostras += bs
+            acertos_batch = int((preds == rotulos).sum().item())
+
+            perda_total += float(perda.item()) * batch_size
+            acertos += acertos_batch
+            total_amostras += batch_size
 
             y_true.extend(rotulos.cpu().tolist())
             y_pred.extend(preds.cpu().tolist())
@@ -165,6 +163,61 @@ def avaliar_modelo(
     }
 
 
+def _treinar_uma_epoca(
+    modelo: nn.Module,
+    train_loader: DataLoader,
+    criterio: nn.Module,
+    otimizador: Optimizer,
+    dispositivo: torch.device,
+    max_batches: int | None = None,
+) -> tuple[float, float]:
+    """Executa uma época de treino retornando perda e acurácia médias."""
+    modelo.train()
+    train_loss_soma = 0.0
+    train_acertos = 0
+    train_total = 0
+
+    for idx, (imagens, rotulos) in enumerate(train_loader):
+        if max_batches is not None and idx >= max_batches:
+            break
+
+        imagens = imagens.to(dispositivo, non_blocking=True)
+        rotulos = rotulos.to(dispositivo, non_blocking=True)
+
+        otimizador.zero_grad(set_to_none=True)
+        logits = modelo(imagens)
+        perda = criterio(logits, rotulos)
+        perda.backward()
+        otimizador.step()
+
+        batch_size = rotulos.size(0)
+        preds = logits.argmax(dim=1)
+        acertos_batch = int((preds == rotulos).sum().item())
+
+        train_loss_soma += float(perda.item()) * batch_size
+        train_acertos += acertos_batch
+        train_total += batch_size
+
+    if train_total == 0:
+        raise ValueError("Nenhuma amostra processada no treinamento.")
+
+    return train_loss_soma / train_total, train_acertos / train_total
+
+
+def _melhorou_validacao(
+    val_acc: float,
+    val_loss: float,
+    best_val_acc: float,
+    best_val_loss: float,
+) -> bool:
+    """Verifica se a validação superou o melhor marco anterior."""
+    if val_acc > best_val_acc:
+        return True
+    if val_acc == best_val_acc and val_loss < best_val_loss:
+        return True
+    return False
+
+
 def treinar_modelo(
     modelo: nn.Module,
     train_loader: DataLoader,
@@ -175,7 +228,7 @@ def treinar_modelo(
     tipo_modelo: str,
     max_batches: int | None = None,
 ) -> dict[str, Any]:
-    """Treina ``modelo``, salva o melhor checkpoint pela validação e recarrega os melhores pesos."""
+    """Treina o modelo e salva os melhores pesos na validação."""
     if config.num_epocas < 1:
         raise ValueError(f"num_epocas deve ser >= 1; recebido {config.num_epocas}.")
 
@@ -195,40 +248,22 @@ def treinar_modelo(
 
     for epoca in range(1, config.num_epocas + 1):
         inicio_epoca = time.perf_counter()
-        modelo.train()
-        train_loss_soma = 0.0
-        train_acertos = 0
-        train_total = 0
-
-        for idx, (imagens, rotulos) in enumerate(train_loader):
-            if max_batches is not None and idx >= max_batches:
-                break
-            imagens = imagens.to(dispositivo, non_blocking=True)
-            rotulos = rotulos.to(dispositivo, non_blocking=True)
-
-            otimizador.zero_grad(set_to_none=True)
-            logits = modelo(imagens)
-            perda = criterio(logits, rotulos)
-            perda.backward()
-            otimizador.step()
-
-            bs = rotulos.size(0)
-            train_loss_soma += float(perda.item()) * bs
-            train_acertos += int((logits.argmax(dim=1) == rotulos).sum().item())
-            train_total += bs
-
-        if train_total == 0:
-            raise ValueError("Nenhuma amostra processada no treinamento.")
-
-        train_loss = train_loss_soma / train_total
-        train_acc = train_acertos / train_total
         lr_atual = float(otimizador.param_groups[0]["lr"])
 
+        train_loss, train_acc = _treinar_uma_epoca(
+            modelo=modelo,
+            train_loader=train_loader,
+            criterio=criterio,
+            otimizador=otimizador,
+            dispositivo=dispositivo,
+            max_batches=max_batches,
+        )
+
         res_val = avaliar_modelo(
-            modelo,
-            val_loader,
-            criterio,
-            dispositivo,
+            modelo=modelo,
+            dataloader=val_loader,
+            criterio=criterio,
+            dispositivo=dispositivo,
             max_batches=max_batches,
         )
         val_loss = float(res_val["perda"])
@@ -248,9 +283,7 @@ def treinar_modelo(
         tempo_total_ate_agora = time.perf_counter() - inicio_treino
         tempo_epoca = time.perf_counter() - inicio_epoca
 
-        melhorou = (val_acc > best_val_acc) or (
-            val_acc == best_val_acc and val_loss < best_val_loss
-        )
+        melhorou = _melhorou_validacao(val_acc, val_loss, best_val_acc, best_val_loss)
         if melhorou:
             best_epoch = epoca
             best_val_acc = val_acc
@@ -268,8 +301,10 @@ def treinar_modelo(
                     "historico": historico,
                 },
             )
+            marca_melhor = " *"
+        else:
+            marca_melhor = ""
 
-        marca_melhor = " *" if melhorou else ""
         print(
             f"Época {epoca:02d}/{config.num_epocas:02d} ({tempo_epoca:.1f}s) | "
             f"LR: {lr_atual:.2e} | "
@@ -279,7 +314,7 @@ def treinar_modelo(
 
     tempo_treinamento_s = time.perf_counter() - inicio_treino
 
-    # Atualiza o checkpoint final com o tempo total de treinamento completo
+    # Recarrega melhor modelo e registra tempo total final
     carregar_checkpoint(checkpoint_path, modelo, dispositivo)
     salvar_checkpoint(
         caminho=checkpoint_path,
@@ -305,7 +340,7 @@ def treinar_modelo(
 
 
 def salvar_json(caminho: Path, dados: dict[str, Any]) -> Path:
-    """Salva um dicionário em arquivo JSON formatado em UTF-8."""
+    """Salva dicionário formatado em JSON UTF-8."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
     caminho.write_text(
         json.dumps(dados, indent=2, ensure_ascii=False),
@@ -319,7 +354,7 @@ def plotar_curvas_treinamento(
     exp_dir: Path,
     titulo: str,
 ) -> None:
-    """Gera curvas de perda e acurácia (treino vs validação) em PDF e PNG."""
+    """Plota curvas de perda e acurácia em PDF e PNG."""
     exp_dir.mkdir(parents=True, exist_ok=True)
     epocas = list(range(1, len(historico["train_loss"]) + 1))
 
@@ -355,7 +390,7 @@ def plotar_matriz_confusao(
     split_nome: str,
     titulo: str,
 ) -> None:
-    """Gera matriz de confusão 10x10 anotada com classes do CIFAR-10 em PDF e PNG."""
+    """Plota matriz de confusão 10x10 em PDF e PNG."""
     exp_dir.mkdir(parents=True, exist_ok=True)
     fig, ax = plt.subplots(figsize=(9, 7.5))
     sns.heatmap(

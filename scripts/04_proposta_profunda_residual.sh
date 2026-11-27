@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Proposta 04: Experimento controlado 3 — CNN Proposta completa (profundidade + filtros + BN + Residual + GAP)
-# Uso: bash scripts/04_proposta_profunda_residual.sh [--epocas 10] [--avaliar-teste] [--forcar-treino] [--model-url URL]
+# Exp 04: Proposta profunda + Residual + GAP
+# Uso: bash scripts/04_proposta_profunda_residual.sh [flags]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 EXP_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"
 
-# Opcional: URL direta para baixar best_model.pt caso já tenha sido hospedado
+# URL opcional do checkpoint
 MODEL_URL=""
 
 if command -v python >/dev/null 2>&1; then

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Proposta 03: Experimento controlado 2 — BatchNorm + Dropout (espacial e denso)
-# Uso: bash scripts/03_proposta_dropout.sh [--epocas 10] [--avaliar-teste] [--forcar-treino] [--model-url URL]
+# Exp 03: BatchNorm + Dropout
+# Uso: bash scripts/03_proposta_dropout.sh [flags]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 EXP_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"
 
-# Opcional: URL direta para baixar best_model.pt caso já tenha sido hospedado
+# URL opcional do checkpoint
 MODEL_URL=""
 
 if command -v python >/dev/null 2>&1; then

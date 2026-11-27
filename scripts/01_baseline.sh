@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Proposta 01: CNN Baseline (referência inicial do trabalho)
-# Uso: bash scripts/01_baseline.sh [--epocas 10] [--avaliar-teste] [--forcar-treino] [--model-url URL]
+# Exp 01: CNN Baseline
+# Uso: bash scripts/01_baseline.sh [flags]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 EXP_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"
 
-# Opcional: URL direta para baixar best_model.pt caso já tenha sido hospedado
+# URL opcional do checkpoint
 MODEL_URL=""
 
 if command -v python >/dev/null 2>&1; then

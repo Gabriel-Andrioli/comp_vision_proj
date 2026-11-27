@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Proposta 05: Experimento controlado 4 — Variação do tamanho de kernel (5x5) na CNN Proposta
-# Uso: bash scripts/05_proposta_kernel5.sh [--epocas 10] [--avaliar-teste] [--forcar-treino] [--model-url URL]
+# Exp 05: Proposta com kernel 5x5
+# Uso: bash scripts/05_proposta_kernel5.sh [flags]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 EXP_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"
 
-# Opcional: URL direta para baixar best_model.pt caso já tenha sido hospedado
+# URL opcional do checkpoint
 MODEL_URL=""
 
 if command -v python >/dev/null 2>&1; then

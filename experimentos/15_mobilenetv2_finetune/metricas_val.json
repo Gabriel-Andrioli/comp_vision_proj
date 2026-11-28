@@ -1,0 +1,261 @@
+{
+  "experimento": "15_mobilenetv2_finetune",
+  "modelo": "mobilenet_v2",
+  "model_config": {
+    "arquitetura": "mobilenet_v2",
+    "estrategia": "finetune",
+    "pre_treinado": true,
+    "weights": "MobileNet_V2_Weights.IMAGENET1K_V2",
+    "num_classes": 10,
+    "dropout_fc": 0.2,
+    "congelar_bn_congelada": true,
+    "camadas_congeladas": [],
+    "camadas_treinaveis": [
+      "toda a rede"
+    ]
+  },
+  "train_config": {
+    "funcao_perda": "cross_entropy",
+    "label_smoothing": 0.0,
+    "otimizador": "adamw",
+    "taxa_aprendizado": 0.001,
+    "taxa_aprendizado_backbone": 0.0001,
+    "weight_decay": 0.0001,
+    "momentum": 0.9,
+    "nesterov": true,
+    "tamanho_batch": 64,
+    "num_epocas": 15,
+    "usar_amp": true,
+    "scheduler": "cosine",
+    "step_size": 10,
+    "gamma": 0.5,
+    "plateau_patience": 5,
+    "seed": 42
+  },
+  "data_config": {
+    "split_path": "splits/cifar10_split.json",
+    "data_augmentation": true,
+    "tamanho_imagem": 224,
+    "normalizacao": "imagenet",
+    "num_workers": 4
+  },
+  "ambiente": {
+    "python": "3.14.4",
+    "sistema": "Linux-7.0.0-44-generic-x86_64-desconhecido-with-glibc2.43",
+    "pytorch": "2.14.1+cu130",
+    "torchvision": "0.29.1+cu130",
+    "dispositivo": "cuda",
+    "cuda_disponivel": true,
+    "gpu_nome": "NVIDIA GeForce RTX 4060",
+    "cuda_versao": "13.0"
+  },
+  "parametros": {
+    "total": 2236682,
+    "treinaveis": 2236682,
+    "congelados": 0
+  },
+  "best_epoch": 13,
+  "tempo_treinamento_s": 909.9512055340001,
+  "perda": 0.18542638262854888,
+  "acuracia": 0.9548,
+  "total_amostras": 5000,
+  "tempo_inferencia_s": 6.522385332998965,
+  "ms_por_imagem": 1.3044770665997931,
+  "matriz_confusao": [
+    [
+      481,
+      0,
+      5,
+      3,
+      2,
+      1,
+      0,
+      0,
+      6,
+      2
+    ],
+    [
+      2,
+      483,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      5,
+      9
+    ],
+    [
+      6,
+      0,
+      471,
+      6,
+      7,
+      3,
+      5,
+      1,
+      1,
+      0
+    ],
+    [
+      2,
+      0,
+      9,
+      454,
+      8,
+      16,
+      8,
+      2,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      2,
+      8,
+      481,
+      1,
+      2,
+      6,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      2,
+      33,
+      3,
+      457,
+      1,
+      4,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      11,
+      2,
+      2,
+      0,
+      483,
+      1,
+      0,
+      0
+    ],
+    [
+      3,
+      0,
+      3,
+      4,
+      4,
+      4,
+      0,
+      481,
+      1,
+      0
+    ],
+    [
+      2,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      494,
+      2
+    ],
+    [
+      2,
+      2,
+      1,
+      1,
+      0,
+      0,
+      2,
+      0,
+      3,
+      489
+    ]
+  ],
+  "relatorio_por_classe": {
+    "airplane": {
+      "precision": 0.9658634538152611,
+      "recall": 0.962,
+      "f1-score": 0.9639278557114228,
+      "support": 500.0
+    },
+    "automobile": {
+      "precision": 0.9917864476386037,
+      "recall": 0.966,
+      "f1-score": 0.9787234042553191,
+      "support": 500.0
+    },
+    "bird": {
+      "precision": 0.9345238095238095,
+      "recall": 0.942,
+      "f1-score": 0.9382470119521913,
+      "support": 500.0
+    },
+    "cat": {
+      "precision": 0.88671875,
+      "recall": 0.908,
+      "f1-score": 0.8972332015810277,
+      "support": 500.0
+    },
+    "deer": {
+      "precision": 0.9468503937007874,
+      "recall": 0.962,
+      "f1-score": 0.9543650793650794,
+      "support": 500.0
+    },
+    "dog": {
+      "precision": 0.9481327800829875,
+      "recall": 0.914,
+      "f1-score": 0.9307535641547862,
+      "support": 500.0
+    },
+    "frog": {
+      "precision": 0.9640718562874252,
+      "recall": 0.966,
+      "f1-score": 0.965034965034965,
+      "support": 500.0
+    },
+    "horse": {
+      "precision": 0.9717171717171718,
+      "recall": 0.962,
+      "f1-score": 0.9668341708542714,
+      "support": 500.0
+    },
+    "ship": {
+      "precision": 0.9667318982387475,
+      "recall": 0.988,
+      "f1-score": 0.9772502472799208,
+      "support": 500.0
+    },
+    "truck": {
+      "precision": 0.9741035856573705,
+      "recall": 0.978,
+      "f1-score": 0.9760479041916168,
+      "support": 500.0
+    },
+    "accuracy": 0.9548,
+    "macro avg": {
+      "precision": 0.9550500146662164,
+      "recall": 0.9548,
+      "f1-score": 0.95484174043806,
+      "support": 5000.0
+    },
+    "weighted avg": {
+      "precision": 0.9550500146662165,
+      "recall": 0.9548,
+      "f1-score": 0.9548417404380601,
+      "support": 5000.0
+    }
+  }
+}

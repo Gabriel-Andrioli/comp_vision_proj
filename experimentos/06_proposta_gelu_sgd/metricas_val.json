@@ -33,8 +33,8 @@
   "perda": 0.23470082330703734,
   "acuracia": 0.9202,
   "total_amostras": 5000,
-  "tempo_inferencia_s": 1.282682900004147,
-  "ms_por_imagem": 0.2565365800008294,
+  "tempo_inferencia_s": 1.2848020999954315,
+  "ms_por_imagem": 0.2569604199990863,
   "matriz_confusao": [
     [
       460,

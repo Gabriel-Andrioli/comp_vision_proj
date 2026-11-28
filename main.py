@@ -1,10 +1,11 @@
-"""Ponto de entrada CLI para treino e avaliação de CNNs."""
+"""Ponto de entrada CLI para treino e avaliação de CNNs e Transfer Learning."""
 
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 import torch
 import torch.nn as nn
@@ -25,19 +26,29 @@ from trainer import (
     salvar_json,
     treinar_modelo,
 )
+from transfer import (
+    ARQUITETURAS_TRANSFER,
+    ESTRATEGIAS_TRANSFER,
+    ModeloTransferLearning,
+    descrever_estrategia_transfer,
+    eh_modelo_transfer,
+)
 from utils import (
     ConfigTreinamento,
     contar_parametros,
     criar_funcao_perda,
     definir_seed,
     descrever_modelo,
+    obter_info_ambiente,
     selecionar_dispositivo,
 )
+
+MODELOS_DISPONIVEIS = ("baseline", "proposta", *ARQUITETURAS_TRANSFER)
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Treina, carrega/baixa checkpoint e avalia uma CNN no CIFAR-10.",
+        description="Treina, carrega/baixa checkpoint e avalia CNNs próprias ou Transfer Learning no CIFAR-10.",
     )
 
     # Experimento
@@ -66,14 +77,38 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=True,
         help="Ativa ou desativa data augmentation no treino.",
     )
+    parser.add_argument(
+        "--tamanho-imagem",
+        type=int,
+        default=None,
+        help="Redimensionamento espacial (padrão: 32 nativo p/ CNN própria; 224 p/ Transfer Learning).",
+    )
+    parser.add_argument(
+        "--normalizacao",
+        choices=["auto", "cifar10", "imagenet"],
+        default="auto",
+        help="Estatísticas de normalização ('auto' seleciona cifar10 ou imagenet conforme o modelo).",
+    )
+    parser.add_argument(
+        "--num-workers",
+        type=int,
+        default=0,
+        help="Número de workers do DataLoader.",
+    )
     parser.add_argument("--apenas-baixar", action="store_true", help="Apenas baixa o CIFAR-10.")
 
     # Modelo
     parser.add_argument(
         "--modelo",
-        choices=["baseline", "proposta"],
+        choices=MODELOS_DISPONIVEIS,
         default="proposta",
-        help="Arquitetura ('baseline' ou 'proposta').",
+        help="Arquitetura ('baseline', 'proposta' ou modelo de Transfer Learning).",
+    )
+    parser.add_argument(
+        "--estrategia",
+        choices=ESTRATEGIAS_TRANSFER,
+        default="frozen",
+        help="Estratégia de Transfer Learning ('frozen', 'partial', 'finetune', 'scratch').",
     )
     parser.add_argument("--canais", nargs="+", type=int, default=None, help="Filtros por estágio.")
     parser.add_argument("--convs-por-bloco", type=int, default=2, help="Convs por bloco na proposta.")
@@ -108,11 +143,23 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=64, help="Tamanho do batch.")
     parser.add_argument("--otimizador", default="adam", help="Otimizador.")
     parser.add_argument("--lr", type=float, default=1e-3, help="Taxa de aprendizado inicial.")
+    parser.add_argument(
+        "--lr-backbone",
+        type=float,
+        default=None,
+        help="Taxa de aprendizado diferenciada para o backbone no Transfer Learning.",
+    )
     parser.add_argument("--weight-decay", type=float, default=1e-4, help="Weight decay (L2).")
     parser.add_argument("--momentum", type=float, default=0.9, help="Momentum (SGD/RMSprop).")
     parser.add_argument("--scheduler", default="cosine", help="Scheduler de LR.")
     parser.add_argument("--funcao-perda", default="cross_entropy", help="Função de perda.")
     parser.add_argument("--label-smoothing", type=float, default=0.0, help="Label smoothing.")
+    parser.add_argument(
+        "--amp",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Ativa precisão mista automática (AMP) em GPU CUDA.",
+    )
     parser.add_argument("--seed", type=int, default=42, help="Seed de reprodutibilidade.")
 
     return parser.parse_args(argv)
@@ -192,7 +239,34 @@ def _construir_modelo(args: argparse.Namespace) -> nn.Module:
     """Seleciona e instancia a arquitetura solicitada."""
     if args.modelo == "baseline":
         return _construir_baseline(args)
-    return _construir_proposta(args)
+    if args.modelo == "proposta":
+        return _construir_proposta(args)
+    if eh_modelo_transfer(args.modelo):
+        return ModeloTransferLearning(
+            arquitetura=args.modelo,
+            estrategia=args.estrategia,
+            dropout_fc=args.dropout_fc,
+        )
+    raise ValueError(f"Modelo '{args.modelo}' não reconhecido.")
+
+
+def _resolver_preprocessamento(args: argparse.Namespace) -> tuple[int | None, str]:
+    """Resolve tamanho da imagem e normalização conforme o tipo de modelo."""
+    e_transfer = eh_modelo_transfer(args.modelo)
+
+    if args.tamanho_imagem is not None:
+        tamanho_imagem: int | None = args.tamanho_imagem
+    elif e_transfer:
+        tamanho_imagem = 224
+    else:
+        tamanho_imagem = None
+
+    if args.normalizacao == "auto":
+        normalizacao = "imagenet" if e_transfer else "cifar10"
+    else:
+        normalizacao = args.normalizacao
+
+    return tamanho_imagem, normalizacao
 
 
 def _construir_config_treino(args: argparse.Namespace) -> ConfigTreinamento:
@@ -208,10 +282,12 @@ def _construir_config_treino(args: argparse.Namespace) -> ConfigTreinamento:
         label_smoothing=args.label_smoothing,
         otimizador=args.otimizador,
         taxa_aprendizado=args.lr,
+        taxa_aprendizado_backbone=args.lr_backbone,
         weight_decay=args.weight_decay,
         momentum=args.momentum,
         tamanho_batch=args.batch_size,
         num_epocas=args.epocas,
+        usar_amp=args.amp,
         scheduler=scheduler,
         seed=args.seed,
     )
@@ -277,6 +353,9 @@ def _avaliar_e_salvar(
     split_nome: str,
     rotulo_log: str,
     parametros: dict[str, int],
+    cfg_treino: ConfigTreinamento,
+    data_config: dict[str, Any],
+    ambiente: dict[str, Any],
     best_epoch: int | None,
     tempo_treinamento_s: float | None,
 ) -> None:
@@ -292,6 +371,9 @@ def _avaliar_e_salvar(
         "experimento": args.exp_name,
         "modelo": args.modelo,
         "model_config": getattr(modelo, "config", {}),
+        "train_config": asdict(cfg_treino),
+        "data_config": data_config,
+        "ambiente": ambiente,
         "parametros": parametros,
         "best_epoch": best_epoch,
         "tempo_treinamento_s": tempo_treinamento_s,
@@ -313,6 +395,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise ValueError(f"--batch-size deve ser >= 1; recebido {args.batch_size}.")
     if args.max_batches is not None and args.max_batches < 1:
         raise ValueError(f"--max-batches deve ser >= 1; recebido {args.max_batches}.")
+    if args.num_workers < 0:
+        raise ValueError(f"--num-workers deve ser >= 0; recebido {args.num_workers}.")
 
     if args.apenas_baixar:
         caminho = baixar_cifar10(args.data_dir)
@@ -322,6 +406,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     cfg_treino = _construir_config_treino(args)
     definir_seed(cfg_treino.seed)
     dispositivo = selecionar_dispositivo(args.dispositivo)
+    ambiente = obter_info_ambiente(dispositivo)
+    tamanho_imagem, normalizacao = _resolver_preprocessamento(args)
 
     modelo = _construir_modelo(args).to(dispositivo)
     parametros = contar_parametros(modelo)
@@ -331,8 +417,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     checkpoint_path = exp_dir / "best_model.pt"
 
     print(f"=== Experimento: {args.exp_name} ===")
-    print(f"Dispositivo: {dispositivo}")
+    print(f"Dispositivo: {dispositivo} | AMP: {cfg_treino.usar_amp and dispositivo.type == 'cuda'}")
     print(descrever_modelo(modelo, args.exp_name))
+    if isinstance(modelo, ModeloTransferLearning):
+        print(descrever_estrategia_transfer(modelo))
+
+    data_config = {
+        "split_path": args.split_path,
+        "data_augmentation": args.data_augmentation,
+        "tamanho_imagem": tamanho_imagem if tamanho_imagem is not None else 32,
+        "normalizacao": normalizacao,
+        "num_workers": args.num_workers,
+    }
 
     # Dados e split fixo
     train_loader, val_loader = carregar_dataloaders_treino_val(
@@ -341,10 +437,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         seed=cfg_treino.seed,
         split_path=args.split_path,
         usar_data_augmentation=args.data_augmentation,
+        tamanho_imagem=tamanho_imagem,
+        normalizacao=normalizacao,
+        num_workers=args.num_workers,
         download=True,
     )
     print(
-        f"CIFAR-10 carregado | Treino: {len(train_loader.dataset):,} imagens | "
+        f"CIFAR-10 carregado ({data_config['tamanho_imagem']}x{data_config['tamanho_imagem']}, "
+        f"norm={normalizacao}) | Treino: {len(train_loader.dataset):,} imagens | "
         f"Validação: {len(val_loader.dataset):,} imagens"
     )
 
@@ -371,6 +471,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         split_nome="val",
         rotulo_log="Validação",
         parametros=parametros,
+        cfg_treino=cfg_treino,
+        data_config=data_config,
+        ambiente=ambiente,
         best_epoch=best_epoch,
         tempo_treinamento_s=tempo_treinamento_s,
     )
@@ -380,6 +483,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         test_loader = carregar_dataloader_teste(
             data_dir=args.data_dir,
             batch_size=cfg_treino.tamanho_batch,
+            tamanho_imagem=tamanho_imagem,
+            normalizacao=normalizacao,
+            num_workers=args.num_workers,
             download=True,
         )
         _avaliar_e_salvar(
@@ -392,6 +498,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             split_nome="test",
             rotulo_log="Teste",
             parametros=parametros,
+            cfg_treino=cfg_treino,
+            data_config=data_config,
+            ambiente=ambiente,
             best_epoch=best_epoch,
             tempo_treinamento_s=tempo_treinamento_s,
         )

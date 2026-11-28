@@ -159,6 +159,8 @@ def carregar_dataloaders_treino_val(
     """Retorna os DataLoaders de treino e validação do CIFAR-10."""
     if batch_size < 1:
         raise ValueError(f"batch_size deve ser >= 1; recebido {batch_size}.")
+    if num_workers < 0:
+        raise ValueError(f"num_workers deve ser >= 0; recebido {num_workers}.")
 
     caminho_dados = Path(data_dir)
     if download:
@@ -199,6 +201,7 @@ def carregar_dataloaders_treino_val(
     else:
         usar_pin_memory = pin_memory
 
+    usar_persistent_workers = num_workers > 0
     gerador = torch.Generator().manual_seed(seed)
 
     train_loader = DataLoader(
@@ -207,6 +210,7 @@ def carregar_dataloaders_treino_val(
         shuffle=True,
         num_workers=num_workers,
         pin_memory=usar_pin_memory,
+        persistent_workers=usar_persistent_workers,
         generator=gerador,
     )
     val_loader = DataLoader(
@@ -215,6 +219,7 @@ def carregar_dataloaders_treino_val(
         shuffle=False,
         num_workers=num_workers,
         pin_memory=usar_pin_memory,
+        persistent_workers=usar_persistent_workers,
     )
     return train_loader, val_loader
 
@@ -231,6 +236,8 @@ def carregar_dataloader_teste(
     """Retorna o DataLoader oficial de teste (10.000 imagens)."""
     if batch_size < 1:
         raise ValueError(f"batch_size deve ser >= 1; recebido {batch_size}.")
+    if num_workers < 0:
+        raise ValueError(f"num_workers deve ser >= 0; recebido {num_workers}.")
 
     caminho_dados = Path(data_dir)
     if download:
@@ -260,4 +267,5 @@ def carregar_dataloader_teste(
         shuffle=False,
         num_workers=num_workers,
         pin_memory=usar_pin_memory,
+        persistent_workers=num_workers > 0,
     )

@@ -169,6 +169,7 @@ def _treinar_uma_epoca(
     criterio: nn.Module,
     otimizador: Optimizer,
     dispositivo: torch.device,
+    scaler: torch.amp.GradScaler | None = None,
     max_batches: int | None = None,
 ) -> tuple[float, float]:
     """Executa uma época de treino retornando perda e acurácia médias."""
@@ -176,6 +177,7 @@ def _treinar_uma_epoca(
     train_loss_soma = 0.0
     train_acertos = 0
     train_total = 0
+    usar_amp = scaler is not None and dispositivo.type == "cuda"
 
     for idx, (imagens, rotulos) in enumerate(train_loader):
         if max_batches is not None and idx >= max_batches:
@@ -185,10 +187,18 @@ def _treinar_uma_epoca(
         rotulos = rotulos.to(dispositivo, non_blocking=True)
 
         otimizador.zero_grad(set_to_none=True)
-        logits = modelo(imagens)
-        perda = criterio(logits, rotulos)
-        perda.backward()
-        otimizador.step()
+        if usar_amp:
+            with torch.amp.autocast("cuda"):
+                logits = modelo(imagens)
+                perda = criterio(logits, rotulos)
+            scaler.scale(perda).backward()
+            scaler.step(otimizador)
+            scaler.update()
+        else:
+            logits = modelo(imagens)
+            perda = criterio(logits, rotulos)
+            perda.backward()
+            otimizador.step()
 
         batch_size = rotulos.size(0)
         preds = logits.argmax(dim=1)
@@ -233,6 +243,7 @@ def treinar_modelo(
         raise ValueError(f"num_epocas deve ser >= 1; recebido {config.num_epocas}.")
 
     criterio, otimizador, scheduler = criar_componentes_treinamento(modelo, config)
+    scaler = torch.amp.GradScaler("cuda") if (config.usar_amp and dispositivo.type == "cuda") else None
     historico: dict[str, list[float]] = {
         "train_loss": [],
         "train_acc": [],
@@ -256,6 +267,7 @@ def treinar_modelo(
             criterio=criterio,
             otimizador=otimizador,
             dispositivo=dispositivo,
+            scaler=scaler,
             max_batches=max_batches,
         )
 

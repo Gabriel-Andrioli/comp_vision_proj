@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import platform
 import random
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import torch
 import torch.nn as nn
+import torchvision
 from torch.optim import Optimizer
 from torch.optim.lr_scheduler import (
     CosineAnnealingLR,
@@ -88,6 +91,7 @@ class ConfigTreinamento:
     # Otimizador
     otimizador: str = "adam"
     taxa_aprendizado: float = 1e-3
+    taxa_aprendizado_backbone: float | None = None
     weight_decay: float = 1e-4
     momentum: float = 0.9
     nesterov: bool = True
@@ -95,6 +99,7 @@ class ConfigTreinamento:
     # Treino
     tamanho_batch: int = 64
     num_epocas: int = 30
+    usar_amp: bool = False
 
     # Scheduler
     scheduler: str | None = "cosine"
@@ -130,33 +135,51 @@ def criar_funcao_perda(config: ConfigTreinamento) -> nn.Module:
     )
 
 
-def criar_otimizador(modelo: nn.Module, config: ConfigTreinamento) -> Optimizer:
-    """Cria o otimizador para os parâmetros treináveis do modelo."""
-    parametros = []
-    for param in modelo.parameters():
-        if param.requires_grad:
-            parametros.append(param)
+def _montar_grupos_parametros(
+    modelo: nn.Module,
+    config: ConfigTreinamento,
+) -> list[dict[str, Any]]:
+    """Monta grupos de parâmetros com suporte a LR diferencial no backbone."""
+    if (
+        config.taxa_aprendizado_backbone is not None
+        and hasattr(modelo, "grupos_parametros_otimizador")
+    ):
+        params_cabeca, params_backbone = modelo.grupos_parametros_otimizador()
+        grupos: list[dict[str, Any]] = []
+        if params_cabeca:
+            grupos.append({"params": params_cabeca, "lr": config.taxa_aprendizado})
+        if params_backbone:
+            grupos.append({"params": params_backbone, "lr": config.taxa_aprendizado_backbone})
+        if grupos:
+            return grupos
 
+    parametros = [param for param in modelo.parameters() if param.requires_grad]
     if not parametros:
         raise ValueError("O modelo não possui parâmetros treináveis (requires_grad=True).")
+    return [{"params": parametros, "lr": config.taxa_aprendizado}]
+
+
+def criar_otimizador(modelo: nn.Module, config: ConfigTreinamento) -> Optimizer:
+    """Cria o otimizador para os parâmetros treináveis do modelo."""
+    grupos = _montar_grupos_parametros(modelo, config)
 
     chave = config.otimizador.strip().lower()
     if chave == "adam":
         return torch.optim.Adam(
-            parametros,
+            grupos,
             lr=config.taxa_aprendizado,
             weight_decay=config.weight_decay,
         )
     if chave == "adamw":
         return torch.optim.AdamW(
-            parametros,
+            grupos,
             lr=config.taxa_aprendizado,
             weight_decay=config.weight_decay,
         )
     if chave == "sgd":
         usar_nesterov = config.nesterov and config.momentum > 0.0
         return torch.optim.SGD(
-            parametros,
+            grupos,
             lr=config.taxa_aprendizado,
             momentum=config.momentum,
             weight_decay=config.weight_decay,
@@ -164,7 +187,7 @@ def criar_otimizador(modelo: nn.Module, config: ConfigTreinamento) -> Optimizer:
         )
     if chave == "rmsprop":
         return torch.optim.RMSprop(
-            parametros,
+            grupos,
             lr=config.taxa_aprendizado,
             momentum=config.momentum,
             weight_decay=config.weight_decay,
@@ -282,3 +305,20 @@ def selecionar_dispositivo(dispositivo: str = "auto") -> torch.device:
     raise ValueError(
         f"Dispositivo '{dispositivo}' inválido. Opções: 'auto', 'cpu', 'cuda' ou 'cuda:<id>'."
     )
+
+
+def obter_info_ambiente(dispositivo: torch.device) -> dict[str, Any]:
+    """Coleta metadados de hardware e software para reprodutibilidade."""
+    info: dict[str, Any] = {
+        "python": platform.python_version(),
+        "sistema": platform.platform(),
+        "pytorch": torch.__version__,
+        "torchvision": torchvision.__version__,
+        "dispositivo": str(dispositivo),
+        "cuda_disponivel": torch.cuda.is_available(),
+    }
+    if dispositivo.type == "cuda" and torch.cuda.is_available():
+        idx = dispositivo.index if dispositivo.index is not None else torch.cuda.current_device()
+        info["gpu_nome"] = torch.cuda.get_device_name(idx)
+        info["cuda_versao"] = torch.version.cuda
+    return info

@@ -1,0 +1,235 @@
+{
+  "experimento": "03_proposta_dropout",
+  "modelo": "proposta",
+  "model_config": {
+    "in_channels": 3,
+    "num_classes": 10,
+    "input_size": 32,
+    "canais": [
+      32,
+      64,
+      128
+    ],
+    "convs_por_bloco": 1,
+    "kernel_size": 3,
+    "ativacao": "relu",
+    "tipo_pooling": "max",
+    "usar_batch_norm": true,
+    "usar_residual": false,
+    "dropout_conv": 0.1,
+    "usar_global_avg_pool": false,
+    "fc_dims": [
+      256
+    ],
+    "dropout_fc": 0.3
+  },
+  "parametros": {
+    "total": 620586,
+    "treinaveis": 620586,
+    "congelados": 0
+  },
+  "best_epoch": 29,
+  "tempo_treinamento_s": 513.3209017000008,
+  "perda": 0.5686715871810913,
+  "acuracia": 0.8,
+  "total_amostras": 5000,
+  "tempo_inferencia_s": 1.1876850000007835,
+  "ms_por_imagem": 0.2375370000001567,
+  "matriz_confusao": [
+    [
+      405,
+      3,
+      30,
+      5,
+      11,
+      3,
+      1,
+      9,
+      22,
+      11
+    ],
+    [
+      4,
+      458,
+      0,
+      2,
+      0,
+      2,
+      1,
+      2,
+      7,
+      24
+    ],
+    [
+      31,
+      1,
+      316,
+      20,
+      36,
+      35,
+      33,
+      17,
+      7,
+      4
+    ],
+    [
+      8,
+      2,
+      18,
+      299,
+      13,
+      103,
+      33,
+      13,
+      7,
+      4
+    ],
+    [
+      6,
+      0,
+      12,
+      21,
+      396,
+      18,
+      18,
+      28,
+      1,
+      0
+    ],
+    [
+      4,
+      1,
+      19,
+      71,
+      13,
+      351,
+      7,
+      32,
+      0,
+      2
+    ],
+    [
+      3,
+      2,
+      16,
+      17,
+      11,
+      5,
+      441,
+      2,
+      2,
+      1
+    ],
+    [
+      3,
+      1,
+      7,
+      15,
+      15,
+      24,
+      5,
+      428,
+      2,
+      0
+    ],
+    [
+      15,
+      8,
+      5,
+      0,
+      4,
+      0,
+      2,
+      0,
+      459,
+      7
+    ],
+    [
+      10,
+      25,
+      0,
+      4,
+      0,
+      1,
+      3,
+      3,
+      7,
+      447
+    ]
+  ],
+  "relatorio_por_classe": {
+    "airplane": {
+      "precision": 0.8282208588957055,
+      "recall": 0.81,
+      "f1-score": 0.8190091001011123,
+      "support": 500.0
+    },
+    "automobile": {
+      "precision": 0.9141716566866267,
+      "recall": 0.916,
+      "f1-score": 0.9150849150849151,
+      "support": 500.0
+    },
+    "bird": {
+      "precision": 0.7470449172576832,
+      "recall": 0.632,
+      "f1-score": 0.6847237269772481,
+      "support": 500.0
+    },
+    "cat": {
+      "precision": 0.6585903083700441,
+      "recall": 0.598,
+      "f1-score": 0.6268343815513627,
+      "support": 500.0
+    },
+    "deer": {
+      "precision": 0.7935871743486974,
+      "recall": 0.792,
+      "f1-score": 0.7927927927927928,
+      "support": 500.0
+    },
+    "dog": {
+      "precision": 0.6476014760147601,
+      "recall": 0.702,
+      "f1-score": 0.6737044145873321,
+      "support": 500.0
+    },
+    "frog": {
+      "precision": 0.8106617647058824,
+      "recall": 0.882,
+      "f1-score": 0.8448275862068966,
+      "support": 500.0
+    },
+    "horse": {
+      "precision": 0.8014981273408239,
+      "recall": 0.856,
+      "f1-score": 0.8278529980657641,
+      "support": 500.0
+    },
+    "ship": {
+      "precision": 0.8929961089494164,
+      "recall": 0.918,
+      "f1-score": 0.9053254437869822,
+      "support": 500.0
+    },
+    "truck": {
+      "precision": 0.894,
+      "recall": 0.894,
+      "f1-score": 0.894,
+      "support": 500.0
+    },
+    "accuracy": 0.8,
+    "macro avg": {
+      "precision": 0.798837239256964,
+      "recall": 0.8,
+      "f1-score": 0.7984155359154406,
+      "support": 5000.0
+    },
+    "weighted avg": {
+      "precision": 0.7988372392569639,
+      "recall": 0.8,
+      "f1-score": 0.7984155359154406,
+      "support": 5000.0
+    }
+  }
+}

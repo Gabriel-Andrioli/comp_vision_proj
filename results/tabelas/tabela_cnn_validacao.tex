@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\centering
+\caption{Desempenho dos experimentos controlados da CNN própria na validação (30 épocas).}
+\label{tab:cnn_validacao}
+\begin{tabular}{llrrrrrrrr}
+\toprule
+Exp. & Configuracao & Parametros & Melhor epoca & Acc. treino (\%) & Acc. val. (\%) & Gap (p.p.) & Perda val. & Treino (s) & Inferencia (ms/img) \\
+\midrule
+01 & 01 Baseline & 620.362 & 29 & 87.58 & 83.78 & +3.80 & 0.4820 & 489.1 & 0.266 \\
+02 & 02 +BatchNorm & 620.586 & 28 & 87.73 & 85.84 & +1.89 & 0.4225 & 516.0 & 0.269 \\
+03 & 03 +Dropout & 620.586 & 29 & 73.84 & 80.00 & -6.16 & 0.5687 & 513.3 & 0.238 \\
+04 & 04 Profunda+Res+GAP & 1.222.538 & 28 & 92.98 & 90.80 & +2.18 & 0.2798 & 587.9 & 0.221 \\
+05 & 05 Kernel 5x5 & 3.257.226 & 27 & 95.27 & 90.86 & +4.41 & 0.3001 & 817.8 & 0.261 \\
+07 & 07 Apenas GELU & 1.222.538 & 28 & 95.18 & 91.76 & +3.42 & 0.2601 & 589.8 & 0.241 \\
+08 & 08 Apenas SGD & 1.222.538 & 30 & 93.40 & 91.44 & +1.96 & 0.2586 & 595.0 & 0.252 \\
+06 & 06 GELU + SGD & 1.222.538 & 28 & 93.75 & 92.02 & +1.73 & 0.2347 & 621.0 & 0.257 \\
+\bottomrule
+\end{tabular}
+\end{table}

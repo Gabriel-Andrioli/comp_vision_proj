@@ -1,0 +1,15 @@
+\begin{table}[htbp]
+\centering
+\caption{Comparação global dos modelos selecionados no conjunto oficial de teste (10.000 imagens).}
+\label{tab:teste_final}
+\begin{tabular}{llcrrrrl}
+\toprule
+Experimento & Abordagem & Resolucao & Parametros & Acc. teste (\%) & Perda teste & Inferencia (ms/img) & Hardware \\
+\midrule
+06\_proposta\_gelu\_sgd & CNN própria (GELU + SGD) & 32x32 & 1.222.538 & 91.73 & 0.2595 & 0.209 & RTX 3060 \\
+11\_resnet18\_finetune & ResNet18 (fine-tuning) & 224x224 & 11.181.642 & 96.28 & 0.1562 & 0.621 & RTX 4060 \\
+15\_mobilenetv2\_finetune & MobileNetV2 (fine-tuning) & 224x224 & 2.236.682 & 95.39 & 0.1859 & 0.756 & RTX 4060 \\
+\bottomrule
+\end{tabular}
+\\[4pt]\footnotesize\textit{Nota: Etapa 1 executada em RTX 3060 (32x32, sem AMP); Etapa 2 executada em RTX 4060 (224x224, com AMP).}
+\end{table}

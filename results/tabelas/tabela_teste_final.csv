@@ -1,0 +1,4 @@
+Experimento,Abordagem,Resolucao,Parametros,Acc. teste (%),Perda teste,Inferencia (ms/img),Hardware
+06_proposta_gelu_sgd,CNN própria (GELU + SGD),32x32,1.222.538,91.73,0.2595,0.209,RTX 3060
+11_resnet18_finetune,ResNet18 (fine-tuning),224x224,11.181.642,96.28,0.1562,0.621,RTX 4060
+15_mobilenetv2_finetune,MobileNetV2 (fine-tuning),224x224,2.236.682,95.39,0.1859,0.756,RTX 4060

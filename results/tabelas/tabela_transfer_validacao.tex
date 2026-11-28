@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\centering
+\caption{Resultados das estratégias de Transfer Learning na validação (15 épocas, 224x224).}
+\label{tab:transfer_validacao}
+\begin{tabular}{lllrrrrrrr}
+\toprule
+Exp. & Arquitetura & Estrategia & Params. totais & Params. treinaveis & Treinavel (\%) & Melhor epoca & Acc. val. (\%) & Perda val. & Treino (s) \\
+\midrule
+09 & ResNet18 & frozen & 11.181.642 & 5.130 & 0.05 & 12 & 87.78 & 0.3451 & 319.0 \\
+10 & ResNet18 & partial & 11.181.642 & 8.398.858 & 75.11 & 11 & 95.20 & 0.2344 & 388.4 \\
+11 & ResNet18 & finetune & 11.181.642 & 11.181.642 & 100.00 & 15 & 96.82 & 0.1327 & 840.3 \\
+12 & ResNet18 & scratch & 11.181.642 & 11.181.642 & 100.00 & 15 & 91.00 & 0.2879 & 812.4 \\
+13 & MobileNetV2 & frozen & 2.236.682 & 12.810 & 0.57 & 14 & 87.46 & 0.3741 & 322.9 \\
+14 & MobileNetV2 & partial & 2.236.682 & 1.694.154 & 75.74 & 15 & 94.26 & 0.2380 & 359.5 \\
+15 & MobileNetV2 & finetune & 2.236.682 & 2.236.682 & 100.00 & 13 & 95.48 & 0.1854 & 910.0 \\
+16 & MobileNetV2 & scratch & 2.236.682 & 2.236.682 & 100.00 & 15 & 90.20 & 0.2920 & 908.9 \\
+\bottomrule
+\end{tabular}
+\end{table}

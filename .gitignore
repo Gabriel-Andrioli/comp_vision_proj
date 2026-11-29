@@ -27,3 +27,14 @@ checkpoints/
 .ipynb_checkpoints/
 .pytest_cache/
 .mypy_cache/
+
+# Arquivos auxiliares de compilação LaTeX (mantém context/relatorio.pdf versionável)
+context/*.aux
+context/*.bbl
+context/*.blg
+context/*.log
+context/*.out
+context/*.toc
+context/*.fls
+context/*.fdb_latexmk
+context/*.synctex.gz

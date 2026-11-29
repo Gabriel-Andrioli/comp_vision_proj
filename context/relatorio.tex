@@ -1,0 +1,414 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\graphicspath{{../results/figuras/pdf/}{figuras/}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\emergencystretch=2em
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{2pt}
+
+\title{\vspace{-1.2cm}\Large\bfseries Trabalho de Visão Computacional: Análise Comparativa de Modelos CNN}
+\author{
+    David Élder Rodrigues Fraga\textsuperscript{1},
+    Gabriel Andrioli Fonseca\textsuperscript{1}\\
+    Pedro Miana Amaral\textsuperscript{1},
+    Theo Carvalho de Faria\textsuperscript{1}\\[3pt]
+    \small \textsuperscript{1}Departamento de Ciência da Computação, UFJF\\
+    \small \texttt{david.fraga@estudante.ufjf.br},
+    \small \texttt{gabriel.andrioli@estudante.ufjf.br}\\
+    \small \texttt{pedro.miana@estudante.ufjf.br},
+    \small \texttt{theo.faria@estudante.ufjf.br}
+}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\begin{abstract}
+Este trabalho apresenta um estudo experimental sobre classificação de imagens no conjunto de dados CIFAR-10, investigando o desenvolvimento iterativo de uma Rede Neural Convolucional (CNN) própria e o uso de \textit{transfer learning} com arquiteturas pré-treinadas no ImageNet. Sob um protocolo controlado com divisão estratificada fixa (45.000 imagens de treino, 5.000 de validação e 10.000 de teste isoladas), foram conduzidos oito experimentos de ablação na CNN própria (30 épocas em $32 \times 32$) e oito experimentos com \textit{ResNet18} e \textit{MobileNetV2} (15 épocas em $224 \times 224$) sob quatro regimes: \textit{backbone} congelado, descongelamento parcial, \textit{fine-tuning} completo e treinamento do zero. Na CNN própria, a combinação de blocos residuais, \textit{Global Average Pooling}, ativação GELU e otimizador SGD com momento de Nesterov atingiu 92,02\% na validação e 91,73\% no teste (1,22 milhão de parâmetros e 0,209\,ms/imagem). No conjunto oficial de teste, o \textit{fine-tuning} completo alcançou 95,39\% com a \textit{MobileNetV2} (2,24 milhões de parâmetros; 0,756\,ms/imagem) e 96,28\% com a \textit{ResNet18} (11,18 milhões de parâmetros; 0,621\,ms/imagem), evidenciando o compromisso entre acurácia, capacidade representacional e latência de inferência.
+\end{abstract}
+
+\noindent\textbf{Palavras-chave:} Classificação de imagens; CIFAR-10; Redes Neurais Convolucionais; \textit{Transfer Learning}; Estudo de ablação.
+
+% ============================================================
+\section{Introdução}
+
+A classificação de imagens consiste em atribuir um rótulo semântico a uma imagem a partir de seu conteúdo visual, tarefa desafiada por variações de iluminação, escala, pose, oclusão, fundo e similaridade interclasses. Para comparação padronizada de métodos, empregam-se \textit{benchmarks} consolidados como o \textbf{CIFAR-10} \cite{krizhevsky2009cifar}, com 60.000 imagens coloridas de baixa resolução ($32 \times 32$ pixels) em dez classes.
+
+Antes do aprendizado profundo, abordagens clássicas dependiam de descritores manuais de cor, textura e forma, com generalização limitada em cenários heterogêneos. Com a consolidação das \textbf{Redes Neurais Convolucionais (CNNs)} profundas \cite{krizhevsky2012imagenet}, tornou-se possível aprender representações hierárquicas diretamente dos pixels via convoluções com compartilhamento de pesos e \textit{pooling}, extraindo de bordas simples a padrões semânticos complexos.
+
+Apesar de sua eficácia, o projeto de uma CNN treinada do zero exige escolhas cuidadosas quanto à profundidade, largura dos canais, tamanho de \textit{kernels}, normalização, regularização, função de ativação e otimização, cujos impactos sobre convergência e generalização devem ser investigados empiricamente. Como alternativa complementar, o paradigma de \textit{transfer learning} permite reutilizar pesos de arquiteturas pré-treinadas em grandes bases como o ImageNet, acelerando a convergência e viabilizando regimes de adaptação que vão do congelamento integral do extrator de características (\textit{backbone}) ao ajuste fino (\textit{fine-tuning}) parcial ou completo da rede.
+
+Diante desse contexto, este trabalho conduz um estudo experimental sistemático sobre classificação de imagens no CIFAR-10, abrangendo o desenvolvimento controlado de uma CNN própria e a avaliação de modelos pré-treinados. Os objetivos específicos são: (i) definir e analisar uma arquitetura \textit{baseline} própria; (ii) investigar por ablação controlada o impacto de decisões arquiteturais e de otimização; (iii) avaliar diferentes regimes de \textit{transfer learning} e treinamento do zero em duas arquiteturas da literatura (\textit{ResNet18} e \textit{MobileNetV2}); e (iv) comparar globalmente os melhores modelos selecionados no conjunto de teste. Busca-se responder às seguintes questões experimentais:
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item Quais alterações arquiteturais e de treinamento na CNN própria mais afetam a acurácia e o \textit{overfitting}?
+    \item Aumentar a capacidade paramétrica da rede produz ganhos proporcionais de desempenho?
+    \item Como os regimes de congelamento e descongelamento influenciam o \textit{transfer learning} frente ao treino do zero e à CNN própria?
+    \item Quais classes concentram os maiores erros e confusões, e qual é a relação entre custo computacional e acurácia?
+\end{itemize}
+
+% ============================================================
+\section{Materiais e métodos}
+
+\subsection{Conjunto de dados e protocolo experimental}
+
+Os experimentos foram conduzidos no conjunto de dados \textbf{CIFAR-10} \cite{krizhevsky2009cifar}, composto por 60.000 imagens RGB com resolução nativa de $32 \times 32$ pixels, distribuídas uniformemente em 10 classes (\textit{airplane}, \textit{automobile}, \textit{bird}, \textit{cat}, \textit{deer}, \textit{dog}, \textit{frog}, \textit{horse}, \textit{ship} e \textit{truck}). Originalmente, a base fornece 50.000 imagens para treinamento e 10.000 para teste. Para viabilizar a seleção de arquiteturas e hiperparâmetros sem vazamento de dados, o conjunto de treinamento foi subdividido em 45.000 imagens para treinamento e 5.000 para validação, mantendo as 10.000 imagens oficiais de teste isoladas durante todo o desenvolvimento.
+
+A divisão entre treinamento e validação foi realizada uma única vez de forma estratificada via \texttt{StratifiedShuffleSplit} com semente fixa (\texttt{seed=42}), preservando a proporção exata de 4.500 amostras por classe no treino e 500 na validação. Os índices foram persistidos em disco (\texttt{splits/cifar10\_split.json}) e reutilizados em todos os 16 experimentos do grupo, com validação automática de integridade, cobertura total e ausência de sobreposição entre os subconjuntos.
+
+O pré-processamento das imagens variou conforme a família de modelos para assegurar compatibilidade dimensional e estatística:
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{CNN própria:} imagens mantidas na resolução nativa de $32 \times 32$ pixels, convertidas para tensores e normalizadas canal a canal com as estatísticas do CIFAR-10 --- média $(0{,}4914;\ 0{,}4822;\ 0{,}4465)$ e desvio padrão $(0{,}2470;\ 0{,}2435;\ 0{,}2616)$.
+    \item \textbf{\textit{Transfer Learning}:} para compatibilidade com os pesos pré-treinados no ImageNet, as imagens foram redimensionadas para $224 \times 224$ pixels (\texttt{Resize}), convertidas para tensores e normalizadas com as estatísticas do ImageNet --- média $(0{,}485;\ 0{,}456;\ 0{,}406)$ e desvio padrão $(0{,}229;\ 0{,}224;\ 0{,}225)$.
+\end{itemize}
+
+Como regularização por aumento de dados (\textit{data augmentation}), aplicou-se o protocolo clássico para CIFAR-10 \cite{he2016deep} --- recortes aleatórios com preenchimento de borda (\texttt{RandomCrop(32, padding=4)}) e espelhamento horizontal aleatório ($p=0{,}5$) --- exclusivamente sobre uma instância separada do conjunto de treino, antes do redimensionamento (quando aplicável), conversão para tensor e normalização. Dessa forma, validação e teste permaneceram livres de transformações estocásticas.
+
+A reprodutibilidade foi assegurada pela fixação de \texttt{seed=42} em Python, NumPy e PyTorch (CPU e CUDA), bem como no gerador de embaralhamento do \texttt{DataLoader} de treinamento (\textit{batch size} fixo de 64). Os estudos de ablação da CNN própria foram conduzidos por 30 épocas, enquanto as estratégias de \textit{transfer learning} foram avaliadas por 15 épocas. Ao final de cada época, monitorou-se o conjunto de validação e salvou-se o \textit{checkpoint} (\texttt{best\_model.pt}) correspondente à maior acurácia de validação (usando a menor perda como desempate). Ao término de cada execução, os melhores pesos foram recarregados para registrar as métricas finais na validação. Apenas as configurações campeãs na validação --- uma CNN própria e uma de cada arquitetura pré-treinada --- foram avaliadas uma única vez no conjunto de teste.
+
+\subsection{CNN própria e escolha do modelo \textit{baseline}}
+
+O modelo \textit{baseline} (\texttt{CNNBaseline}, experimento \texttt{01}) foi concebido seguindo o padrão arquitetural clássico de CNNs sequenciais \cite{krizhevsky2012imagenet}: blocos alternados de convolução, não linearidade ReLU e redução espacial via \textit{MaxPooling} $2\times2$, seguidos de achatamento (\texttt{Flatten}) e camadas totalmente conectadas (FC). A escolha de ReLU (não saturante) e \textit{MaxPooling} reflete os ganhos de velocidade de convergência demonstrados em \cite{krizhevsky2012imagenet}, enquanto o uso de \textit{kernels} $3 \times 3$ (\texttt{padding=1}) com dobramento progressivo da largura dos canais (32, 64 e 128 filtros) adota a regra de projeto modular proposta em \cite{simonyan2015vgg}, reduzindo mapas espaciais de $32 \times 32$ até $4 \times 4$.
+
+Na cabeça de classificação, o tensor final ($128 \times 4 \times 4 = 2.048$) conecta-se a uma camada densa oculta de 256 neurônios com ReLU e à camada de saída para as 10 classes. A \textit{baseline} \textbf{omite deliberadamente} \textit{Batch Normalization}, \textit{Dropout}, atalhos residuais e \textit{Global Average Pooling} (GAP) para atuar como ponto de controle limpo nas ablações. Como evidencia a Tabela~\ref{tab:baseline}, essa escolha clássica concentra \textbf{84,6\%} dos 620.362 parâmetros (524.544) na primeira camada densa pós-\texttt{Flatten}, contra apenas 93.248 (15,0\%) nas convoluções --- um gargalo estrutural bem documentado na literatura \cite{krizhevsky2012imagenet,lin2014network} que orienta diretamente as evoluções avaliadas na subseção seguinte.
+
+\begin{table}[htbp]
+\centering
+\caption{Organização camada a camada da arquitetura \textit{baseline} da CNN própria (\texttt{01\_baseline}).}
+\label{tab:baseline}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrr}
+\toprule
+Camada / Estágio & Configuração & Dimensão de saída & Parâmetros\\
+\midrule
+Entrada & Imagem RGB normalizada & $3 \times 32 \times 32$ & 0\\
+Bloco Conv 1 & \texttt{Conv2d}(3$\to$32, $3\times3$, pad=1) + ReLU + \texttt{MaxPool}(2$\times$2) & $32 \times 16 \times 16$ & 896\\
+Bloco Conv 2 & \texttt{Conv2d}(32$\to$64, $3\times3$, pad=1) + ReLU + \texttt{MaxPool}(2$\times$2) & $64 \times 8 \times 8$ & 18.496\\
+Bloco Conv 3 & \texttt{Conv2d}(64$\to$128, $3\times3$, pad=1) + ReLU + \texttt{MaxPool}(2$\times$2) & $128 \times 4 \times 4$ & 73.856\\
+Achatamento & \texttt{Flatten} & 2.048 & 0\\
+Camada Densa 1 & \texttt{Linear}(2.048$\to$256) + ReLU & 256 & 524.544\\
+Saída & \texttt{Linear}(256$\to$10) & 10 & 2.570\\
+\midrule
+\textbf{Total} & — & — & \textbf{620.362}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para o treinamento da \textit{baseline}, adotou-se \texttt{CrossEntropyLoss} (sem \textit{label smoothing}) como critério multiclasse padrão e o otimizador adaptativo Adam \cite{kingma2015adam} ($\text{lr}=10^{-3}$, \texttt{weight\_decay}$=10^{-4}$), por exigir mínima sintonia inicial, aliado ao escalonador \texttt{CosineAnnealingLR} ($T_{\max}=30$), que reduz suavemente a taxa de aprendizado até o fim das 30 épocas. Essa configuração serviu de referência constante para as ablações.
+
+\subsection{Estudo de ablação e evolução arquitetural}
+
+A partir da \textit{baseline}, conduziram-se sete variações controladas (experimentos \texttt{02} a \texttt{08}, Tabela~\ref{tab:experimentos}), alterando um componente por vez para testar hipóteses fundamentadas na literatura:
+
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{\texttt{02\_proposta\_batchnorm} (+BatchNorm):} inseriu-se \texttt{BatchNorm2d} após cada convolução de \texttt{01}, removendo o \texttt{bias} convolucional redundante (\texttt{bias=False}; saldo líquido de $+224$ parâmetros, total 620.586). A hipótese apoia-se em \cite{ioffe2015batch}: normalizar as ativações por \textit{mini-batch} estabiliza a distribuição interna, melhora o fluxo de gradientes e atua como regularizador implícito.
+    \item \textbf{\texttt{03\_proposta\_dropout} (+Dropout):} manteve-se a topologia rasa de \texttt{02} (32--64--128, 1 conv/bloco, \texttt{Flatten} + FC-256), adicionando \texttt{Dropout2d(0,1)} nos blocos convolucionais, \texttt{Dropout(0,3)} na cabeça densa e inicialização Kaiming Normal para ReLU. Enquanto o \textit{Dropout} tradicional regulariza camadas densas \cite{srivastava2014dropout}, o \texttt{Dropout2d} descarta canais inteiros devido à forte correlação espacial dos mapas de características. Essa ablação testa se a combinação reduz o \textit{overfitting} ou se o conflito entre o ruído de variância do \textit{Dropout} e a normalização do \textit{BatchNorm} penaliza uma rede rasa.
+    \item \textbf{\texttt{04\_proposta\_profunda\_residual} (Profunda+Res+GAP):} para superar o gargalo da camada densa da \textit{baseline}, adotou-se a arquitetura modular \texttt{CNNProposta}: dobrou-se a largura para 64--128--256 com 2 convoluções $3 \times 3$ por estágio \cite{simonyan2015vgg}, incluíram-se conexões residuais com projeção $1 \times 1$ + \texttt{BatchNorm2d} para preservar o fluxo de gradientes \cite{he2016deep}, substituiu-se o \texttt{Flatten(2.048)} por \textit{Global Average Pooling} (\texttt{AdaptiveAvgPool2d((1,1))}) como regularizador estrutural \cite{lin2014network} e reduziu-se a FC oculta para 128 neurônios (mantendo \texttt{Dropout2d(0,1)} e \texttt{Dropout(0,3)}). O total passa a 1.222.538 parâmetros, realocando a capacidade de 15,0\% para \textbf{97,2\%} no extrator convolucional (apenas 34.186 parâmetros na cabeça).
+    \item \textbf{\texttt{05\_proposta\_kernel5} (Kernel $5 \times 5$):} alteração isolada sobre \texttt{04} trocando os \textit{kernels} $3 \times 3$ por $5 \times 5$ (\texttt{padding=2}; 3.257.226 parâmetros = $2{,}66\times$ \texttt{04}). Testa diretamente a hipótese de Simonyan e Zisserman \cite{simonyan2015vgg}, segundo a qual duas convoluções $3\times3$ empilhadas atingem o mesmo campo receptivo $5\times5$ com maior não linearidade e menor custo paramétrico ($2 \times 3^2 = 18$ vs.\ $5^2 = 25$ pesos por par de canais).
+    \item \textbf{\texttt{07\_proposta\_gelu} (Apenas GELU) e \texttt{08\_proposta\_sgd} (Apenas SGD):} ablações isoladas sobre \texttt{04} (1.222.538 parâmetros) para decompor os fatores de \texttt{06}. Em \texttt{07}, substituiu-se ReLU por GELU \cite{hendrycks2016gelu}, cuja ponderação probabilística suave evita o zeramento rígido de gradientes para entradas negativas pequenas. Em \texttt{08}, manteve-se ReLU e substituiu-se Adam \cite{kingma2015adam} por SGD com momento de Nesterov (\texttt{momentum=0,9}), buscando verificar se a otimização não adaptativa favorece mínimos mais planos e melhor generalização em visão computacional. O ajuste de $\text{lr}=0{,}05$ e \texttt{weight\_decay}$=5 \times 10^{-4}$ (vs.\ $10^{-3}$ e $10^{-4}$ no Adam) compensa a ausência de escala adaptativa por coordenada ao longo de 30 épocas sob escalonamento cossenoidal.
+    \item \textbf{\texttt{06\_proposta\_gelu\_sgd} (GELU + SGD):} combina simultaneamente GELU (\texttt{07}) e SGD com momento de Nesterov (\texttt{08}) sobre \texttt{04} (1.222.538 parâmetros), avaliando a sinergia entre ativação suave e otimização com maior poder de generalização.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Configurações experimentais controladas da CNN própria (30 épocas, \textit{batch size} 64, entrada $32 \times 32$).}
+\label{tab:experimentos}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{clp{6.4cm}lr}
+\toprule
+Exp. & Configuração & Modificação controlada em relação à referência & Otimizador / LR & Parâmetros\\
+\midrule
+01 & Baseline & 3 estágios (32--64--128), 1 conv $3\times3$/bloco, ReLU, Flatten + FC(256) & Adam ($10^{-3}$) & 620.362\\
+02 & +BatchNorm & Adiciona \texttt{BatchNorm2d} após cada convolução de \texttt{01} & Adam ($10^{-3}$) & 620.586\\
+03 & +Dropout & Adiciona \texttt{Dropout2d}(0,1) + \texttt{Dropout}(0,3) e Kaiming sobre \texttt{02} & Adam ($10^{-3}$) & 620.586\\
+04 & Profunda+Res+GAP & Estágios 64--128--256, 2 convs/bloco, atalho residual $1\times1$, GAP + FC(128) & Adam ($10^{-3}$) & 1.222.538\\
+05 & Kernel $5\times5$ & Altera apenas \texttt{kernel\_size} de $3\times3$ para $5\times5$ sobre \texttt{04} & Adam ($10^{-3}$) & 3.257.226\\
+07 & Apenas GELU & Substitui apenas ReLU por GELU sobre \texttt{04} & Adam ($10^{-3}$) & 1.222.538\\
+08 & Apenas SGD & Substitui apenas Adam por SGD+Nesterov ($\text{wd}=5\cdot10^{-4}$) sobre \texttt{04} & SGD ($0{,}05$) & 1.222.538\\
+06 & GELU + SGD & Combina ativação GELU (\texttt{07}) e SGD+Nesterov (\texttt{08}) sobre \texttt{04} & SGD ($0{,}05$) & 1.222.538\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Modelos pré-treinados e transferência de aprendizado}
+
+Na Etapa 2, selecionaram-se duas arquiteturas consagradas e estruturalmente distintas da biblioteca Torchvision, inicializadas com pesos pré-treinados no ImageNet-1K (\texttt{DEFAULT}) e adaptadas para as 10 classes do CIFAR-10 em resolução $224 \times 224$:
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{ResNet18} \cite{he2016deep} (11.181.642 parâmetros totais): arquitetura residual clássica composta por convolução inicial $7 \times 7$ (\texttt{conv1}, \texttt{bn1}) e quatro estágios residuais (\texttt{layer1} a \texttt{layer4}). A camada final original (\texttt{fc} de 1.000 saídas) foi substituída por \texttt{Linear(512, 10)}, com 5.130 parâmetros.
+    \item \textbf{MobileNetV2} \cite{sandler2018mobilenetv2} (2.236.682 parâmetros totais): arquitetura leve baseada em blocos residuais invertidos com gargalos lineares e convoluções separáveis em profundidade (\textit{depthwise separable convolutions}), organizada em \texttt{features[0..18]}. A cabeça classificadora foi substituída por \texttt{Dropout(0,2)} seguido de \texttt{Linear(1.280, 10)}, totalizando 12.810 parâmetros.
+\end{itemize}
+
+Para cada arquitetura, avaliaram-se quatro estratégias de treinamento (experimentos \texttt{09} a \texttt{16}) ao longo de 15 épocas com \textit{batch size} 64, função de perda \texttt{CrossEntropyLoss}, otimizador AdamW (\texttt{weight\_decay}$=10^{-4}$), escalonador \texttt{CosineAnnealingLR} ($T_{\max}=15$) e precisão mista automática (AMP):
+\begin{enumerate}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{Backbone congelado (\texttt{frozen}, exp. \texttt{09} e \texttt{13}):} todo o extrator convolucional permanece congelado (\texttt{conv1}, \texttt{bn1}, \texttt{layer1}--\texttt{layer4} na ResNet18; \texttt{features[0..18]} na MobileNetV2), treinando-se apenas a nova cabeça classificadora ($\text{lr}=10^{-3}$; 0,05\% dos parâmetros na ResNet18 e 0,57\% na MobileNetV2).
+    \item \textbf{Descongelamento parcial (\texttt{partial}, exp. \texttt{10} e \texttt{14}):} descongelam-se os blocos semânticos finais ($\approx$75\% dos parâmetros) para adaptar representações de alto nível: \texttt{layer4 + fc} na ResNet18 (8.398.858 treináveis = 75,11\%, mantendo \texttt{conv1..layer3} congeladas) e \texttt{features[14..18] + classifier} na MobileNetV2 (1.694.154 treináveis = 75,74\%, mantendo \texttt{features[0..13]} congeladas). Adotou-se taxa de aprendizado diferencial: $\text{lr}=10^{-3}$ na cabeça e $\text{lr\_backbone}=10^{-4}$ nos blocos descongelados.
+    \item \textbf{\textit{Fine-tuning} completo (\texttt{finetune}, exp. \texttt{11} e \texttt{15}):} todos os 100\% dos parâmetros tornam-se treináveis com taxa de aprendizado diferencial ($\text{lr}=10^{-3}$ na cabeça e $\text{lr\_backbone}=10^{-4}$ no \textit{backbone}), evitando esquecimento catastrófico dos filtros pré-treinados enquanto ajusta inclusive as camadas iniciais às imagens reescaladas.
+    \item \textbf{Treinamento do zero (\texttt{scratch}, exp. \texttt{12} e \texttt{16}):} controle com a mesma arquitetura e protocolo (15 épocas, AdamW, $\text{lr}=10^{-3}$ uniforme em toda a rede), porém inicializada aleatoriamente (\texttt{weights=None}), isolando o efeito dos pesos do ImageNet.
+\end{enumerate}
+
+Um cuidado metodológico adicional implementado em \texttt{ModeloTransferLearning} foi manter explicitamente em modo \texttt{eval()} as camadas \texttt{BatchNorm2d} pertencentes a blocos congelados nos regimes \texttt{frozen} e \texttt{partial}, preservando as médias e variâncias acumuladas no ImageNet durante o treinamento.
+
+\subsection{Métricas, ambiente experimental e reprodutibilidade}
+
+A métrica principal de avaliação foi a \textbf{acurácia} global, complementada pela perda média de entropia cruzada, matriz de confusão $10 \times 10$ e métricas por classe (\textit{precision}, \textit{recall} e \textit{F1-score}). O custo computacional foi mensurado pelo número de parâmetros (totais e treináveis), tempo total de treinamento em segundos e tempo médio de inferência por imagem (ms/imagem), medido com \texttt{torch.cuda.synchronize()} sobre o conjunto completo em modo \texttt{eval()}.
+
+O projeto foi implementado em Python utilizando PyTorch e Torchvision, com código modularizado (\texttt{dataset.py}, \texttt{models.py}, \texttt{transfer.py}, \texttt{utils.py}, \texttt{trainer.py}, \texttt{main.py}), scripts individuais em \texttt{scripts/*.sh} e consolidação comparativa em \texttt{results/analise\_comparativa.ipynb}. Os experimentos foram executados em dois ambientes GPU distintos:
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{Etapa 1 (CNN própria, exp. \texttt{01}--\texttt{08}):} Windows 11, GPU NVIDIA GeForce RTX 3060, Python 3.13.5, PyTorch 2.8.0+cu126, Torchvision 0.23.0+cu126, \texttt{num\_workers=0}, precisão FP32 (sem AMP).
+    \item \textbf{Etapa 2 (\textit{Transfer Learning}, exp. \texttt{09}--\texttt{16}):} Linux x86\_64, GPU NVIDIA GeForce RTX 4060, Python 3.14.4, PyTorch 2.14.1+cu130, Torchvision 0.29.1+cu130 (CUDA 13.0), \texttt{num\_workers=4}, precisão mista (AMP).
+\end{itemize}
+Todo o código-fonte, configurações, históricos JSON e \textit{notebooks} de análise estão disponíveis no repositório do projeto em \url{https://github.com/Gabriel-Andrioli/comp_vision_proj}.
+
+% ============================================================
+\section{Resultados e discussão}
+
+\subsection{Resultados da CNN própria}
+
+A Tabela~\ref{tab:resultados_cnn} consolida o desempenho dos oito experimentos controlados da CNN própria no conjunto de validação (5.000 imagens), destacando a acurácia na melhor época, a discrepância (\textit{gap}) entre treino e validação, a perda de validação, o tempo de treinamento e a latência de inferência. As Figuras~\ref{fig:cnn_barras}, \ref{fig:cnn_curvas_arq} e~\ref{fig:cnn_curvas_opt} ilustram a evolução da acurácia e as curvas de aprendizado ao longo das 30 épocas.
+
+\begin{table}[htbp]
+\centering
+\caption{Desempenho dos experimentos controlados da CNN própria no conjunto de validação (30 épocas, $32 \times 32$, RTX 3060).}
+\label{tab:resultados_cnn}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{llrrrrrrrr}
+\toprule
+Exp. & Configuração & Parâmetros & Melhor época & Acc. treino (\%) & Acc. val. (\%) & Gap (p.p.) & Perda val. & Treino (s) & Inferência (ms/img)\\
+\midrule
+01 & Baseline & 620.362 & 29 & 87,58 & 83,78 & +3,80 & 0,4820 & 489,1 & 0,266\\
+02 & +BatchNorm & 620.586 & 28 & 87,73 & 85,84 & +1,89 & 0,4225 & 516,0 & 0,269\\
+03 & +Dropout & 620.586 & 29 & 73,84 & 80,00 & $-$6,16 & 0,5687 & 513,3 & 0,238\\
+04 & Profunda+Res+GAP & 1.222.538 & 28 & 92,98 & 90,80 & +2,18 & 0,2798 & 587,9 & 0,221\\
+05 & Kernel $5\times5$ & 3.257.226 & 27 & 95,27 & 90,86 & +4,41 & 0,3001 & 817,8 & 0,261\\
+07 & Apenas GELU & 1.222.538 & 28 & 95,18 & 91,76 & +3,42 & 0,2601 & 589,8 & 0,241\\
+08 & Apenas SGD & 1.222.538 & 30 & 93,40 & 91,44 & +1,96 & 0,2586 & 595,0 & 0,252\\
+\textbf{06} & \textbf{GELU + SGD} & \textbf{1.222.538} & \textbf{28} & \textbf{93,75} & \textbf{92,02} & \textbf{+1,73} & \textbf{0,2347} & \textbf{621,0} & \textbf{0,257}\\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.80\linewidth]{01_cnn_ablacoes_barras.pdf}
+    \caption{Comparação da acurácia na validação entre os oito experimentos controlados da CNN própria (30 épocas).}
+    \label{fig:cnn_barras}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.05\linewidth]{02_cnn_curvas_arquitetura.pdf}}
+    \caption{Curvas de perda e acurácia na validação para as modificações estruturais da CNN própria (\texttt{01} a \texttt{05}).}
+    \label{fig:cnn_curvas_arq}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.05\linewidth]{03_cnn_curvas_gelu_sgd.pdf}}
+    \caption{Curvas de perda e acurácia na ablação isolada de ativação (GELU) e otimizador (SGD+Nesterov) sobre \texttt{04}.}
+    \label{fig:cnn_curvas_opt}
+\end{figure}
+
+Os contrastes controlados permitem responder com precisão às questões de projeto da Etapa 1 (Figuras~\ref{fig:cnn_barras} e~\ref{fig:cnn_curvas_arq}):
+
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{Estabilização por \textit{Batch Normalization} (\texttt{01} vs.\ \texttt{02}):} a inclusão de \texttt{BatchNorm2d} adicionou apenas 224 parâmetros ($+0{,}04\%$) e elevou a acurácia de validação de 83,78\% para 85,84\% ($+2{,}06$\,p.p.), reduzindo a perda de 0,4820 para 0,4225 e cortando o \textit{gap} treino--validação pela metade (de $+3{,}80$ para $+1{,}89$\,p.p.). O resultado confirma o efeito previsto em \cite{ioffe2015batch}: ao normalizar ativações por \textit{mini-batch}, a camada estabiliza os gradientes internos e atua como regularizador implícito.
+    \item \textbf{\textit{Underfitting} por excesso de regularização em rede rasa (\texttt{02} vs.\ \texttt{03}):} a introdução simultânea de \texttt{Dropout2d(0,1)} nos estágios rasos (apenas uma convolução por bloco) e \texttt{Dropout(0,3)} na cabeça densa \cite{srivastava2014dropout} derrubou a acurácia de treino para 73,84\% --- 6,16\,p.p.\ \emph{abaixo} da própria validação (80,00\%) --- causando queda de 5,84\,p.p.\ frente a \texttt{02}. Além da redução severa de capacidade efetiva sob \textit{data augmentation}, o comportamento reflete a sensibilidade de blocos rasos ao descarte de mapas inteiros pelo \texttt{Dropout2d} e o ruído de variância introduzido antes da normalização em lote.
+    \item \textbf{Salto arquitetural com profundidade, atalhos residuais e GAP (\texttt{03} vs.\ \texttt{04}):} a transição para a \texttt{CNNProposta} produziu o maior ganho isolado da ablação: 90,80\% na validação ($+10{,}80$\,p.p.\ sobre \texttt{03} e $+4{,}96$\,p.p.\ sobre \texttt{02}), reduzindo a perda para 0,2798. Dobrar a profundidade por estágio com filtros $3\times3$ \cite{simonyan2015vgg} e conexões residuais \cite{he2016deep} assegurou fluxo estável de gradientes, enquanto o GAP \cite{lin2014network} eliminou o gargalo de 524.544 parâmetros da FC pós-\texttt{Flatten}, realocando 97,2\% dos 1,22M de parâmetros para as convoluções e controlando o \textit{gap} em $+2{,}18$\,p.p.\ mesmo com o mesmo \textit{dropout}.
+    \item \textbf{Capacidade paramétrica sem ganho hierárquico (\texttt{04} vs.\ \texttt{05}):} ampliar os \textit{kernels} de $3 \times 3$ para $5 \times 5$ multiplicou os parâmetros por $2{,}66\times$ (para 3,26 milhões) e elevou o tempo de treino em 39,1\% (de 587,9\,s para 817,8\,s). O ganho marginal de $+0{,}06$\,p.p.\ na acurácia (90,86\%) veio acompanhado de piora na perda de validação (0,2798 $\to$ 0,3001) e duplicação do \textit{overfitting} (gap de $+2{,}18$ para $+4{,}41$\,p.p.), validando empiricamente o argumento de \cite{simonyan2015vgg} a favor de pilhas $3 \times 3$ mais compactas.
+    \item \textbf{Decomposição isolada e sinergia entre GELU e SGD+Nesterov (\texttt{04} vs.\ \texttt{07}, \texttt{08} e \texttt{06}):} com os mesmos 1,22M de parâmetros de \texttt{04}, a troca isolada para GELU (\texttt{07}) elevou a validação para 91,76\% ($+0{,}96$\,p.p.), em linha com \cite{hendrycks2016gelu}, mas elevou o gap para $+3{,}42$\,p.p.\ sob o Adam \cite{kingma2015adam}. A troca isolada para SGD+Nesterov (\texttt{08}) oscilou mais no início (Figura~\ref{fig:cnn_curvas_opt}), porém alcançou 91,44\% ($+0{,}64$\,p.p.) com menor perda (0,2586) e menor gap ($+1{,}96$\,p.p.), refletindo a tendência do SGD a convergir para mínimos mais planos do que o Adam. Combinados em \texttt{06\_proposta\_gelu\_sgd}, alcançou-se o topo da Etapa 1 (\textbf{92,02\%}, perda \textbf{0,2347} e menor gap positivo $+1{,}73$\,p.p.), justificando sua seleção para o teste.
+\end{itemize}
+
+\subsection{Resultados de transferência de aprendizado}
+
+A Tabela~\ref{tab:transfer} reúne os resultados das quatro estratégias avaliadas para \textit{ResNet18} e \textit{MobileNetV2} na validação (15 épocas, $224 \times 224$). As Figuras~\ref{fig:transfer_barras} e~\ref{fig:transfer_curvas} comparam as acurácias finais e a trajetória de convergência em comparação à melhor CNN própria (\texttt{06}: 92,02\%).
+
+\begin{table}[htbp]
+\centering
+\caption{Resultados das estratégias de \textit{transfer learning} e treinamento do zero na validação (15 épocas, $224 \times 224$, RTX 4060).}
+\label{tab:transfer}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{lllrrrrrrr}
+\toprule
+Exp. & Arquitetura & Estratégia & Params. totais & Params. treináveis & Treinável (\%) & Melhor época & Acc. val. (\%) & Perda val. & Treino (s)\\
+\midrule
+09 & ResNet18 & \texttt{frozen} & 11.181.642 & 5.130 & 0,05 & 12 & 87,78 & 0,3451 & 319,0\\
+10 & ResNet18 & \texttt{partial} & 11.181.642 & 8.398.858 & 75,11 & 11 & 95,20 & 0,2344 & 388,4\\
+\textbf{11} & \textbf{ResNet18} & \textbf{\texttt{finetune}} & \textbf{11.181.642} & \textbf{11.181.642} & \textbf{100,00} & \textbf{15} & \textbf{96,82} & \textbf{0,1327} & \textbf{840,3}\\
+12 & ResNet18 & \texttt{scratch} & 11.181.642 & 11.181.642 & 100,00 & 15 & 91,00 & 0,2879 & 812,4\\
+\midrule
+13 & MobileNetV2 & \texttt{frozen} & 2.236.682 & 12.810 & 0,57 & 14 & 87,46 & 0,3741 & 322,9\\
+14 & MobileNetV2 & \texttt{partial} & 2.236.682 & 1.694.154 & 75,74 & 15 & 94,26 & 0,2380 & 359,5\\
+\textbf{15} & \textbf{MobileNetV2} & \textbf{\texttt{finetune}} & \textbf{2.236.682} & \textbf{2.236.682} & \textbf{100,00} & \textbf{13} & \textbf{95,48} & \textbf{0,1854} & \textbf{910,0}\\
+16 & MobileNetV2 & \texttt{scratch} & 2.236.682 & 2.236.682 & 100,00 & 15 & 90,20 & 0,2920 & 908,9\\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.80\linewidth]{04_transfer_estrategias_barras.pdf}
+    \caption{Acurácia na validação por estratégia de treinamento (\textit{ResNet18} e \textit{MobileNetV2}) em comparação à melhor CNN própria (\texttt{06}).}
+    \label{fig:transfer_barras}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=0.90\linewidth]{05_transfer_curvas_convergencia.pdf}}
+    \caption{Curvas de perda e acurácia na validação para as estratégias de \textit{transfer learning} e treino do zero (15 épocas).}
+    \label{fig:transfer_curvas}
+\end{figure}
+
+A análise comparativa dos regimes de adaptação revela quatro comportamentos centrais:
+
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{Limitação do extrator congelado (\texttt{frozen}):} treinar apenas o classificador linear (\texttt{09}: 87,78\%; \texttt{13}: 87,46\%) ficou 4,24\,p.p.\ e 4,56\,p.p.\ \emph{abaixo} da CNN própria otimizada (92,02\%), com gap nulo ou negativo ($-0{,}06$\,p.p.\ na ResNet18 e $-1{,}54$\,p.p.\ na MobileNetV2, dada a presença de \textit{dropout} na cabeça). Como as características do ImageNet foram extraídas originalmente de fotografias em alta resolução de 1.000 categorias, há um desalinhamento de domínio e textura diante de imagens nativas $32 \times 32$ interpoladas para $224 \times 224$, limitando a separabilidade linear sem ajuste do \textit{backbone}.
+    \item \textbf{Eficiência do descongelamento parcial (\texttt{partial}):} liberar os últimos blocos semânticos ($\approx$75\% dos parâmetros) elevou a validação para 95,20\% na ResNet18 ($+7{,}42$\,p.p.\ sobre \texttt{frozen}) e 94,26\% na MobileNetV2 ($+6{,}80$\,p.p.), superando com folga a CNN própria em cerca de 6 minutos de treino (388,4\,s e 359,5\,s). Ainda assim, o gap treino--validação atingiu $+4{,}36$\,p.p.\ (99,56\% vs.\ 95,20\%) e $+4{,}76$\,p.p.\ (99,02\% vs.\ 94,26\%), sugerindo ligeira adaptação excessiva da última camada quando os estágios iniciais permanecem fixos.
+    \item \textbf{Superioridade do \textit{fine-tuning} completo (\texttt{finetune}):} ajustar 100\% da rede com taxa diferencial ($\text{lr}=10^{-3}$ na cabeça e $\text{lr\_backbone}=10^{-4}$ no \textit{backbone}) obteve os melhores marcos globais de validação: \textbf{96,82\%} (perda 0,1327) com a ResNet18 (\texttt{11}) e \textbf{95,48\%} (perda 0,1854) com a MobileNetV2 (\texttt{15}). Além da maior acurácia, o \texttt{finetune} apresentou menor \textit{overfitting} que o regime parcial (gap de $+3{,}08$ e $+3{,}95$\,p.p.), pois permitir o ajuste fino dos filtros iniciais acomoda os artefatos de reamostragem $32 \times 32 \to 224 \times 224$.
+    \item \textbf{Impacto dos pesos pré-treinados frente ao treino do zero (\texttt{scratch}):} sem inicialização do ImageNet (\texttt{12} e \texttt{16}), as arquiteturas alcançaram apenas 91,00\% e 90,20\% --- perdas expressivas de 5,82\,p.p.\ e 5,28\,p.p.\ em relação ao \texttt{finetune} e desempenho inferior até mesmo ao da CNN própria compacta (92,02\% em 30 épocas). Conforme a Figura~\ref{fig:transfer_curvas}, enquanto os modelos pré-treinados já superam 91,9\% de acurácia logo na época~1, os modelos \texttt{scratch} partem de 58,62\% (ResNet18) e 51,16\% (MobileNetV2) e exigem muito mais épocas para estabilizar filtros de baixo nível.
+\end{itemize}
+
+Com base exclusivamente nos resultados de validação, selecionaram-se \texttt{11\_resnet18\_finetune} e \texttt{15\_mobilenetv2\_finetune} como representantes finais da Etapa 2 para avaliação no conjunto de teste.
+
+\subsection{Avaliação final no conjunto de teste}
+
+As três abordagens campeãs na validação foram avaliadas uma única vez nas 10.000 imagens oficiais de teste do CIFAR-10. A Tabela~\ref{tab:teste} apresenta os resultados globais e a Tabela~\ref{tab:teste_por_classe} detalha o \textit{F1-score} por classe. As Figuras~\ref{fig:teste_tradeoff} e~\ref{fig:teste_matrizes} ilustram o compromisso entre complexidade, latência e acurácia e as matrizes de confusão comparativas.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparação global dos modelos selecionados no conjunto oficial de teste (10.000 imagens).}
+\label{tab:teste}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{llcrrrrl}
+\toprule
+Experimento & Abordagem & Resolução & Parâmetros & Acc. teste (\%) & Perda teste & Inferência (ms/img) & Hardware\\
+\midrule
+\texttt{06\_proposta\_gelu\_sgd} & CNN própria (GELU + SGD) & $32\times32$ & 1.222.538 & 91,73 & 0,2595 & \textbf{0,209} & RTX 3060\\
+\texttt{15\_mobilenetv2\_finetune} & MobileNetV2 (\textit{fine-tuning}) & $224\times224$ & 2.236.682 & 95,39 & 0,1859 & 0,756 & RTX 4060\\
+\texttt{11\_resnet18\_finetune} & ResNet18 (\textit{fine-tuning}) & $224\times224$ & 11.181.642 & \textbf{96,28} & \textbf{0,1562} & 0,621 & RTX 4060\\
+\bottomrule
+\end{tabular}
+}
+\\[3pt]\footnotesize\textit{Nota: Etapa 1 executada em Windows / RTX 3060 ($32 \times 32$, sem AMP); Etapa 2 executada em Linux / RTX 4060 ($224 \times 224$, com AMP).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{\textit{F1-score} por classe (\%) no conjunto de teste para as três abordagens selecionadas.}
+\label{tab:teste_por_classe}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrr}
+\toprule
+Classe & CNN Própria 06 (\%) & MobileNetV2 15 (\%) & ResNet18 11 (\%) & Ganho ResNet vs.\ CNN (p.p.)\\
+\midrule
+\textit{airplane} & 92,60 & 95,67 & 96,91 & +4,31\\
+\textit{automobile} & 96,31 & 97,29 & 97,70 & +1,39\\
+\textit{bird} & 89,71 & 94,96 & 95,97 & +6,25\\
+\textit{cat} & 82,39 & 89,96 & 91,27 & \textbf{+8,88}\\
+\textit{deer} & 91,63 & 95,93 & 97,08 & +5,45\\
+\textit{dog} & 86,30 & 91,93 & 93,03 & +6,73\\
+\textit{frog} & 93,75 & 97,39 & 97,95 & +4,20\\
+\textit{horse} & 93,93 & 97,24 & 98,04 & +4,11\\
+\textit{ship} & 95,89 & 97,11 & 97,66 & +1,78\\
+\textit{truck} & 94,51 & 96,38 & 97,19 & +2,67\\
+\midrule
+\textbf{Média macro} & \textbf{91,70} & \textbf{95,39} & \textbf{96,28} & \textbf{+4,58}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.04\linewidth]{06_comparacao_teste_tradeoff.pdf}}
+    \caption{Compromisso entre acurácia no teste, número total de parâmetros e latência de inferência por imagem.}
+    \label{fig:teste_tradeoff}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \makebox[\textwidth][c]{\includegraphics[width=1.14\linewidth]{08_teste_matrizes_confusao_comparativo.pdf}}
+    \caption{Matrizes de confusão comparativas no conjunto oficial de teste (10.000 imagens) para os três modelos campeões.}
+    \label{fig:teste_matrizes}
+\end{figure}
+
+Os resultados no conjunto de teste confirmam excelente consistência em relação à validação: as diferenças entre validação e teste foram de apenas $-0{,}29$\,p.p.\ para a CNN própria (92,02\% $\to$ 91,73\%), $-0{,}09$\,p.p.\ para a MobileNetV2 (95,48\% $\to$ 95,39\%) e $-0{,}54$\,p.p.\ para a ResNet18 (96,82\% $\to$ 96,28\%), demonstrando ausência de vazamento e elevada capacidade de generalização.
+
+A análise por classe (Tabela~\ref{tab:teste_por_classe}) mostra que categorias com geometria rígida ou fundos característicos já são classificadas com alta precisão pela CNN própria (\textit{automobile}: 96,31\%, \textit{ship}: 95,89\%, \textit{truck}: 94,51\%), enquanto \textit{frog} e \textit{horse} ultrapassam 97\% em ambos os modelos de \textit{transfer learning}. Por outro lado, as classes biologicamente e visualmente mais deformáveis --- \textbf{\textit{cat}} e \textbf{\textit{dog}} --- foram consistentemente as mais difíceis em todas as arquiteturas, seguidas por \textit{bird}. Justamente nessas categorias o pré-treinamento no ImageNet gerou os maiores ganhos: o \textit{F1-score} de \textit{cat} subiu de 82,39\% para 89,96\% (MobileNetV2) e 91,27\% (ResNet18, ganho de $+8{,}88$\,p.p.), enquanto \textit{dog} avançou $+6{,}73$\,p.p.\ e \textit{bird} $+6{,}25$\,p.p.
+
+As matrizes de confusão (Figura~\ref{fig:teste_matrizes}) explicam a origem desses erros: o par simétrico \textit{cat} $\leftrightarrow$ \textit{dog} concentra o maior volume de equívocos nos três modelos, caindo de \textbf{162 erros} na CNN própria (86 \textit{cat}$\to$\textit{dog} e 76 \textit{dog}$\to$\textit{cat}) para \textbf{111 erros} na MobileNetV2 (53 \textit{cat}$\to$\textit{dog} e 58 \textit{dog}$\to$\textit{cat}) e \textbf{96 erros} na ResNet18 (51 \textit{cat}$\to$\textit{dog} e 45 \textit{dog}$\to$\textit{cat}). Confusões secundárias ocorrem entre pares semanticamente afins, como \textit{truck} $\leftrightarrow$ \textit{automobile} (49 $\to$ 40 $\to$ 35 erros totais) e \textit{airplane} $\leftrightarrow$ \textit{ship} (33 $\to$ 32 $\to$ 28 erros totais), refletindo fundos compartilhados (estradas, céu/água) e baixa resolução nativa.
+
+Quanto à relação entre complexidade computacional e desempenho (Figura~\ref{fig:teste_tradeoff}), observa-se um retorno fortemente não linear: a ResNet18 possui $9{,}15\times$ mais parâmetros que a CNN própria e $5{,}00\times$ mais que a MobileNetV2, entregando ganhos respectivos de $+4{,}55$\,p.p.\ e $+0{,}89$\,p.p.\ em acurácia. Além disso, mais parâmetros não implicaram menor velocidade na comparação entre arquiteturas pré-treinadas: na mesma RTX 4060 e resolução $224 \times 224$, a MobileNetV2 (2,24M parâmetros) registrou inferência mais lenta (\textbf{0,756\,ms/img}) do que a ResNet18 (11,18M parâmetros; \textbf{0,621\,ms/img}), fenômeno atribuído à maior fragmentação de operações e menor intensidade aritmética das convoluções \textit{depthwise} em GPUs paralelas. Por fim, a CNN própria nativa em $32 \times 32$ foi $3{,}0\times$ a $3{,}6\times$ mais rápida na inferência (\textbf{0,209\,ms/img}) mesmo em uma GPU da geração anterior (RTX 3060), pois evita a ampliação espacial de $49\times$ na área de entrada exigida pelo pré-treinamento padrão do ImageNet.
+
+% ============================================================
+\section{Conclusão}
+
+Este trabalho avaliou experimentalmente a classificação no CIFAR-10 sob divisão fixa (45.000/5.000) e teste isolado (10.000 imagens), da construção controlada de uma CNN própria ao \textit{transfer learning} em \textit{ResNet18} e \textit{MobileNetV2}.
+
+Na Etapa 1, o estudo de ablação demonstrou o impacto causal de cada evolução: \textit{Batch Normalization} elevou a acurácia em $+2{,}06$\,p.p.\ reduzindo o \textit{overfitting}; \textit{Dropout} e \textit{Dropout2d} em rede rasa induziram \textit{underfitting}; blocos residuais profundos com GAP trouxeram o maior salto (90,80\%) ao realocar 97,2\% dos parâmetros para as convoluções; \textit{kernels} $5 \times 5$ aumentaram os parâmetros em $2{,}66\times$ sem ganho real; e a sinergia entre GELU e SGD+Nesterov atingiu 92,02\% na validação e 91,73\% no teste (1,22M parâmetros; 0,209\,ms/img).
+
+Na Etapa 2, o \textit{transfer learning} mostrou-se dependente do grau de descongelamento: o regime \texttt{frozen} ($\approx$87,5\%--87,8\%) ficou abaixo da CNN própria por diferença de domínio e escala, o \texttt{partial} superou 94\% e o \texttt{finetune} completo com LR diferencial obteve os melhores resultados (\textbf{96,28\%} na ResNet18 e \textbf{95,39\%} na MobileNetV2), superando com folga o treino do zero em 15 épocas.
+
+Como limitações e dificuldades, destacam-se a calibração da regularização em redes rasas, a execução em plataformas distintas (Windows/RTX 3060 FP32 vs.\ Linux/RTX 4060 AMP), o custo da interpolação $32 \times 32 \to 224 \times 224$, o orçamento curto de 15 épocas para \texttt{scratch} e o uso de semente única (\texttt{seed=42}). Trabalhos futuros incluem múltiplas sementes, adaptação do \textit{stem} para $32 \times 32$, \textit{Cutout/Mixup} com \textit{label smoothing} para reduzir erros em \textit{cat/dog}, além de quantização ou poda.
+
+% ============================================================
+\section*{Contribuição individual}
+
+\begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
+    \item \textbf{David Élder Rodrigues Fraga:} definição da arquitetura \textit{baseline}, elaboração do texto introdutório e de metodologia, revisão técnica do relatório e análise comparativa dos resultados.
+    \item \textbf{Gabriel Andrioli Fonseca:} estruturação inicial do repositório, implementação base de treinamento e \textit{scripts} de execução, condução dos experimentos iniciais da CNN própria e revisão do relatório.
+    \item \textbf{Pedro Miana Amaral:} refatoração modular do código, execução das ablações controladas da CNN própria (incluindo GELU e SGD isolados), criação do \textit{notebook} de análise comparativa, geração das tabelas/figuras finais e redação do relatório.
+    \item \textbf{Theo Carvalho de Faria:} implementação do módulo de \textit{transfer learning}, criação dos \textit{scripts} e execução dos experimentos com \textit{ResNet18} e \textit{MobileNetV2} (validação e teste), análise de desempenho e revisão final do artigo.
+\end{itemize}
+
+% ============================================================
+{\small
+\let\oldthebibliography\thebibliography
+\renewcommand{\thebibliography}[1]{\oldthebibliography{#1}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}
+\bibliographystyle{plain}
+\bibliography{referencias}
+}
+
+\end{document}
